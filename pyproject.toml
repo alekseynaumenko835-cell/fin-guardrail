@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fin-guardrail"
+version = "0.1.0"
+description = "Zero-trust security & deterministic math guardrails for financial AI agents"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [
+    {name = "Aleksey Naumenko"}
+]
+dependencies = [
+    "pydantic>=2.0.0"
+]
+
+[project.urls]
+Homepage = "https://github.com"
