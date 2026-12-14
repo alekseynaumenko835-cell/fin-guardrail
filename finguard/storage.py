@@ -99,14 +99,16 @@ class SQLiteStore:
                 if duplicate:
                     raise SecurityViolation("Duplicate idempotency_key")
 
-            row = connection.execute(
+            rows = connection.execute(
                 """
-                SELECT COALESCE(SUM(CAST(amount AS NUMERIC)), 0)
-                FROM reservations WHERE namespace = ? AND utc_day = ?
+                SELECT amount FROM reservations
+                WHERE namespace = ? AND utc_day = ?
                 """,
                 (namespace, utc_day),
-            ).fetchone()
-            spent = Decimal(str(row[0]))
+            ).fetchall()
+            # Sum decimal strings in Python: SQLite NUMERIC/REAL aggregation
+            # can introduce binary floating-point rounding into money limits.
+            spent = sum((Decimal(row[0]) for row in rows), Decimal("0"))
             if spent + value > daily_limit:
                 raise SecurityViolation("Daily spending limit exceeded")
 
