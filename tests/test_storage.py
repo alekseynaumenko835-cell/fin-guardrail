@@ -136,3 +136,114 @@ def test_sqlite_rejects_policy_mismatch_in_shared_namespace(tmp_path):
     pay_first("vendor", Decimal("10"))
     with pytest.raises(SecurityViolation, match="Policy mismatch"):
         pay_second("vendor", Decimal("10"))
+
+
+
+def test_sqlite_tracks_success_and_unknown_outcomes(tmp_path):
+    path = str(tmp_path / "lifecycle.sqlite3")
+    guard = FinGuard(make_policy(daily="50"), store=SQLiteStore(path))
+
+    @guard.protect
+    def successful(recipient, amount):
+        return "ok"
+
+    @guard.protect
+    def uncertain(recipient, amount):
+        raise TimeoutError("provider timed out")
+
+    assert successful("vendor", Decimal("10"), idempotency_key="ok-1") == "ok"
+    with pytest.raises(TimeoutError):
+        uncertain("vendor", Decimal("15"), idempotency_key="unknown-1")
+
+    statuses = {item["idempotency_key"]: item["status"]
+                for item in guard.list_reservations()}
+    assert statuses == {"unknown-1": "uncertain", "ok-1": "committed"}
+    assert guard.daily_spent == Decimal("25")
+
+
+def test_sqlite_reconciliation_persists_and_releases_budget(tmp_path):
+    path = str(tmp_path / "reconcile.sqlite3")
+    store = SQLiteStore(path)
+    guard = FinGuard(make_policy(daily="20"), store=store, namespace="payments")
+
+    @guard.protect
+    def pay(recipient, amount):
+        raise TimeoutError("unknown provider outcome")
+
+    with pytest.raises(TimeoutError):
+        pay("vendor", Decimal("15"), idempotency_key="payment-1")
+
+    record = guard.list_reservations(status="uncertain")[0]
+    guard.reconcile(record["id"], outcome="not_executed")
+    assert guard.daily_spent == Decimal("0")
+
+    recreated = FinGuard(make_policy(daily="20"), store=SQLiteStore(path),
+                         namespace="payments")
+    assert recreated.list_reservations()[0]["status"] == "released"
+    assert recreated.daily_spent == Decimal("0")
+
+    @recreated.protect
+    def retry(recipient, amount):
+        return "ok"
+
+    assert retry("vendor", Decimal("15"), idempotency_key="payment-1") == "ok"
+
+
+def test_sqlite_pending_reservation_survives_process_loss(tmp_path):
+    path = str(tmp_path / "pending.sqlite3")
+    store = SQLiteStore(path)
+    reservation_id, spent = store.reserve_with_id(
+        "payments", Decimal("12"), "crash-1", Decimal("50"), 10, "policy-v1"
+    )
+    assert spent == Decimal("12")
+
+    recreated = FinGuard(make_policy(daily="50"), store=SQLiteStore(path),
+                         namespace="payments")
+    record = recreated.list_reservations(status="pending")[0]
+    assert record["id"] == reservation_id
+    assert record["amount"] == Decimal("12")
+    assert recreated.daily_spent == Decimal("12")
+
+
+def test_sqlite_migrates_legacy_reservations_as_committed(tmp_path):
+    import sqlite3
+    from datetime import datetime, timezone
+    import time
+
+    path = str(tmp_path / "legacy.sqlite3")
+    connection = sqlite3.connect(path)
+    connection.execute(
+        """
+        CREATE TABLE reservations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            namespace TEXT NOT NULL,
+            amount TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            utc_day TEXT NOT NULL,
+            idempotency_key TEXT
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE UNIQUE INDEX idx_reservations_namespace_key
+        ON reservations(namespace, idempotency_key)
+        WHERE idempotency_key IS NOT NULL
+        """
+    )
+    connection.execute(
+        """
+        INSERT INTO reservations(namespace, amount, created_at, utc_day, idempotency_key)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        ("legacy", "7.50", time.time(),
+         datetime.now(timezone.utc).date().isoformat(), "old-key"),
+    )
+    connection.commit()
+    connection.close()
+
+    guard = FinGuard(make_policy(daily="50"), store=SQLiteStore(path),
+                     namespace="legacy")
+    record = guard.list_reservations()[0]
+    assert record["status"] == "committed"
+    assert guard.daily_spent == Decimal("7.50")
