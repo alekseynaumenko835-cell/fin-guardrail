@@ -12,13 +12,13 @@ class SecurityViolation(Exception):
 
 
 class SQLiteStore:
-    """Persistent, process-safe reservation store backed by a local SQLite database.
+    """Persistent reservation storage for processes on one host.
 
-    SQLite serializes write transactions, so separate processes sharing this
-    database file observe atomic budget, velocity, and idempotency checks.
-    This is intended for processes on one host and a local filesystem; it is
-    not a distributed database or a multi-host coordination service.
+    Pending reservations are conservative holds. They count against the daily
+    budget until explicitly reconciled. SQLite is not a distributed database.
     """
+
+    VALID_STATUSES = ("pending", "committed", "uncertain", "released")
 
     def __init__(self, path, timeout=10.0):
         if not isinstance(path, (str, os.PathLike)) or not str(path).strip():
@@ -49,33 +49,49 @@ class SQLiteStore:
                     amount TEXT NOT NULL,
                     created_at REAL NOT NULL,
                     utc_day TEXT NOT NULL,
-                    idempotency_key TEXT
+                    idempotency_key TEXT,
+                    status TEXT NOT NULL DEFAULT 'committed'
                 )
                 """
             )
+            columns = {
+                row[1] for row in connection.execute(
+                    "PRAGMA table_info(reservations)"
+                ).fetchall()
+            }
+            # Existing 0.3.x reservations are treated as committed so an
+            # upgrade never silently gives back previously reserved budget.
+            if "status" not in columns:
+                connection.execute(
+                    "ALTER TABLE reservations ADD COLUMN status TEXT NOT NULL DEFAULT 'committed'"
+                )
+
+            connection.execute("DROP INDEX IF EXISTS idx_reservations_namespace_key")
             connection.execute(
                 """
-                CREATE UNIQUE INDEX IF NOT EXISTS
-                idx_reservations_namespace_key
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_reservations_namespace_key
                 ON reservations(namespace, idempotency_key)
-                WHERE idempotency_key IS NOT NULL
+                WHERE idempotency_key IS NOT NULL AND status != 'released'
                 """
             )
             connection.execute(
                 """
-                CREATE INDEX IF NOT EXISTS
-                idx_reservations_namespace_day
-                ON reservations(namespace, utc_day)
+                CREATE INDEX IF NOT EXISTS idx_reservations_namespace_day
+                ON reservations(namespace, utc_day, status)
                 """
             )
             connection.execute(
                 """
-                CREATE INDEX IF NOT EXISTS
-                idx_reservations_namespace_time
+                CREATE INDEX IF NOT EXISTS idx_reservations_namespace_time
                 ON reservations(namespace, created_at)
                 """
             )
-
+            connection.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_reservations_namespace_status
+                ON reservations(namespace, status, id)
+                """
+            )
         finally:
             connection.close()
 
@@ -86,9 +102,20 @@ class SQLiteStore:
         connection.execute("PRAGMA busy_timeout = %d" % int(self.timeout * 1000))
         return connection
 
-    def reserve(self, namespace, amount, idempotency_key,
-                max_daily_spend, max_tx_per_minute, policy_signature):
-        """Atomically reserve budget and velocity, returning current daily spend."""
+    @staticmethod
+    def _reservation_dict(row):
+        return {
+            "id": row[0],
+            "amount": Decimal(row[1]),
+            "created_at": row[2],
+            "utc_day": row[3],
+            "idempotency_key": row[4],
+            "status": row[5],
+        }
+
+    def reserve_with_id(self, namespace, amount, idempotency_key,
+                        max_daily_spend, max_tx_per_minute, policy_signature):
+        """Create a pending reservation atomically and return (id, daily_spent)."""
         now = time.time()
         utc_day = datetime.now(timezone.utc).date().isoformat()
         value = Decimal(amount)
@@ -116,7 +143,7 @@ class SQLiteStore:
                 duplicate = connection.execute(
                     """
                     SELECT 1 FROM reservations
-                    WHERE namespace = ? AND idempotency_key = ?
+                    WHERE namespace = ? AND idempotency_key = ? AND status != 'released'
                     LIMIT 1
                     """,
                     (namespace, idempotency_key),
@@ -127,12 +154,10 @@ class SQLiteStore:
             rows = connection.execute(
                 """
                 SELECT amount FROM reservations
-                WHERE namespace = ? AND utc_day = ?
+                WHERE namespace = ? AND utc_day = ? AND status != 'released'
                 """,
                 (namespace, utc_day),
             ).fetchall()
-            # Sum decimal strings in Python: SQLite NUMERIC/REAL aggregation
-            # can introduce binary floating-point rounding into money limits.
             spent = sum((Decimal(row[0]) for row in rows), Decimal("0"))
             if spent + value > daily_limit:
                 raise SecurityViolation("Daily spending limit exceeded")
@@ -147,21 +172,112 @@ class SQLiteStore:
             if row[0] >= max_tx_per_minute:
                 raise SecurityViolation("Rate limit exceeded")
 
-            connection.execute(
+            cursor = connection.execute(
                 """
                 INSERT INTO reservations
-                    (namespace, amount, created_at, utc_day, idempotency_key)
-                VALUES (?, ?, ?, ?, ?)
+                    (namespace, amount, created_at, utc_day, idempotency_key, status)
+                VALUES (?, ?, ?, ?, ?, 'pending')
                 """,
                 (namespace, str(value), now, utc_day, idempotency_key),
             )
+            reservation_id = cursor.lastrowid
             connection.commit()
-            return spent + value
+            return reservation_id, spent + value
         except sqlite3.IntegrityError as exc:
             raise SecurityViolation("Duplicate idempotency_key") from exc
         finally:
             if connection.in_transaction:
                 connection.rollback()
+            connection.close()
+
+    def reserve(self, namespace, amount, idempotency_key,
+                max_daily_spend, max_tx_per_minute, policy_signature):
+        """Backward-compatible reservation call returning current daily spend."""
+        _, daily_spent = self.reserve_with_id(
+            namespace, amount, idempotency_key, max_daily_spend,
+            max_tx_per_minute, policy_signature,
+        )
+        return daily_spent
+
+    def set_status(self, namespace, reservation_id, status, allowed_from):
+        """Atomically transition a reservation from one of allowed_from states."""
+        if status not in self.VALID_STATUSES:
+            raise ValueError("Invalid reservation status")
+        allowed_from = tuple(allowed_from)
+        if not allowed_from:
+            raise ValueError("allowed_from must not be empty")
+        placeholders = ",".join("?" for _ in allowed_from)
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """
+                UPDATE reservations SET status = ?
+                WHERE namespace = ? AND id = ? AND status IN (""" + placeholders + ")",
+                (status, namespace, reservation_id) + allowed_from,
+            )
+            if cursor.rowcount != 1:
+                raise SecurityViolation(
+                    "Reservation not found or no longer in a reconcilable state"
+                )
+            row = connection.execute(
+                """
+                SELECT id, amount, created_at, utc_day, idempotency_key, status
+                FROM reservations WHERE namespace = ? AND id = ?
+                """,
+                (namespace, reservation_id),
+            ).fetchone()
+            connection.commit()
+            return self._reservation_dict(row)
+        finally:
+            if connection.in_transaction:
+                connection.rollback()
+            connection.close()
+
+    def list_reservations(self, namespace, status=None, limit=100):
+        """Return the newest reservation records for a namespace."""
+        if status is not None and status not in self.VALID_STATUSES:
+            raise ValueError("Invalid reservation status")
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
+            raise ValueError("limit must be an integer between 1 and 1000")
+        connection = self._connect()
+        try:
+            if status is None:
+                rows = connection.execute(
+                    """
+                    SELECT id, amount, created_at, utc_day, idempotency_key, status
+                    FROM reservations WHERE namespace = ?
+                    ORDER BY id DESC LIMIT ?
+                    """,
+                    (namespace, limit),
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    """
+                    SELECT id, amount, created_at, utc_day, idempotency_key, status
+                    FROM reservations WHERE namespace = ? AND status = ?
+                    ORDER BY id DESC LIMIT ?
+                    """,
+                    (namespace, status, limit),
+                ).fetchall()
+            return [self._reservation_dict(row) for row in rows]
+        finally:
+            connection.close()
+
+    def daily_spent(self, namespace):
+        """Return active reservations for the current UTC day."""
+        utc_day = datetime.now(timezone.utc).date().isoformat()
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                """
+                SELECT amount FROM reservations
+                WHERE namespace = ? AND utc_day = ? AND status != 'released'
+                """,
+                (namespace, utc_day),
+            ).fetchall()
+            return sum((Decimal(row[0]) for row in rows), Decimal("0"))
+        finally:
             connection.close()
 
 
