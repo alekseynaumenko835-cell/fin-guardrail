@@ -158,20 +158,39 @@ class FinGuard:
         return value
 
     def protect(self, func: Callable):
-        """Decorate a tool function; optionally accept idempotency_key= per call."""
+        """Protect a function accepting named recipient and amount parameters.
+
+        The optional idempotency_key keyword is consumed by FinGuard and is
+        deliberately not forwarded to the wrapped function.
+        """
+        signature = inspect.signature(func)
+        parameters = signature.parameters
+        if "recipient" not in parameters or "amount" not in parameters:
+            raise TypeError(
+                "Protected functions must define 'recipient' and 'amount' parameters"
+            )
+
+        def prepare_call(args, kwargs):
+            call_kwargs = dict(kwargs)
+            idempotency_key = call_kwargs.pop("idempotency_key", None)
+            bound = signature.bind(*args, **call_kwargs)
+            recipient = bound.arguments["recipient"]
+            amount = bound.arguments["amount"]
+            value = self._reserve(recipient, amount, idempotency_key)
+            bound.arguments["amount"] = value
+            return bound
+
         if inspect.iscoroutinefunction(func):
             @wraps(func)
-            async def async_wrapper(recipient: str, amount: Decimal, *args, **kwargs):
-                idempotency_key = kwargs.pop("idempotency_key", None)
-                value = self._reserve(recipient, amount, idempotency_key)
-                return await func(recipient, value, *args, **kwargs)
+            async def async_wrapper(*args, **kwargs):
+                bound = prepare_call(args, kwargs)
+                return await func(*bound.args, **bound.kwargs)
             return async_wrapper
 
         @wraps(func)
-        def wrapper(recipient: str, amount: Decimal, *args, **kwargs):
-            idempotency_key = kwargs.pop("idempotency_key", None)
-            value = self._reserve(recipient, amount, idempotency_key)
-            return func(recipient, value, *args, **kwargs)
+        def wrapper(*args, **kwargs):
+            bound = prepare_call(args, kwargs)
+            return func(*bound.args, **bound.kwargs)
         return wrapper
 
 
