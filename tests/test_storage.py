@@ -118,3 +118,21 @@ def test_sqlite_namespaces_have_independent_budgets(tmp_path):
 
     pay_a("vendor", Decimal("10"))
     pay_b("vendor", Decimal("10"))
+
+def test_sqlite_rejects_policy_mismatch_in_shared_namespace(tmp_path):
+    path = str(tmp_path / "policy.sqlite3")
+    store = SQLiteStore(path)
+    first = FinGuard(make_policy(daily="50"), store=store, namespace="shared")
+    second = FinGuard(make_policy(daily="100"), store=store, namespace="shared")
+
+    @first.protect
+    def pay_first(recipient, amount):
+        return True
+
+    @second.protect
+    def pay_second(recipient, amount):
+        return True
+
+    pay_first("vendor", Decimal("10"))
+    with pytest.raises(SecurityViolation, match="Policy mismatch"):
+        pay_second("vendor", Decimal("10"))
