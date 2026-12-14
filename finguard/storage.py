@@ -36,6 +36,14 @@ class SQLiteStore:
             connection.execute("PRAGMA journal_mode=WAL")
             connection.execute(
                 """
+                CREATE TABLE IF NOT EXISTS namespace_policies (
+                    namespace TEXT PRIMARY KEY,
+                    policy_signature TEXT NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                """
                 CREATE TABLE IF NOT EXISTS reservations (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     namespace TEXT NOT NULL,
@@ -80,7 +88,7 @@ class SQLiteStore:
         return connection
 
     def reserve(self, namespace, amount, idempotency_key,
-                max_daily_spend, max_tx_per_minute):
+                max_daily_spend, max_tx_per_minute, policy_signature):
         """Atomically reserve budget and velocity, returning current daily spend."""
         now = time.time()
         utc_day = datetime.now(timezone.utc).date().isoformat()
@@ -90,6 +98,20 @@ class SQLiteStore:
         connection = self._connect()
         try:
             connection.execute("BEGIN IMMEDIATE")
+
+            configured = connection.execute(
+                "SELECT policy_signature FROM namespace_policies WHERE namespace = ?",
+                (namespace,),
+            ).fetchone()
+            if configured is None:
+                connection.execute(
+                    "INSERT INTO namespace_policies(namespace, policy_signature) VALUES (?, ?)",
+                    (namespace, policy_signature),
+                )
+            elif configured[0] != policy_signature:
+                raise SecurityViolation(
+                    "Policy mismatch for SQLite namespace; use identical limits and recipients"
+                )
 
             if idempotency_key is not None:
                 duplicate = connection.execute(
@@ -134,6 +156,7 @@ class SQLiteStore:
                 """,
                 (namespace, str(value), now, utc_day, idempotency_key),
             )
+            connection.commit()
             return spent + value
         except sqlite3.IntegrityError as exc:
             raise SecurityViolation("Duplicate idempotency_key") from exc
