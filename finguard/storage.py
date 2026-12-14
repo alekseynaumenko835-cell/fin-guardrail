@@ -31,7 +31,8 @@ class SQLiteStore:
         self.timeout = float(timeout)
         parent = os.path.dirname(os.path.abspath(self.path))
         os.makedirs(parent, exist_ok=True)
-        with self._connect() as connection:
+        connection = self._connect()
+        try:
             connection.execute("PRAGMA journal_mode=WAL")
             connection.execute(
                 """
@@ -67,6 +68,9 @@ class SQLiteStore:
                 ON reservations(namespace, created_at)
                 """
             )
+
+        finally:
+            connection.close()
 
     def _connect(self):
         connection = sqlite3.connect(
