@@ -330,3 +330,79 @@ def test_prune_history_requires_sqlite_and_validates_arguments(tmp_path):
         persistent.prune_history(older_than_days=0)
     with pytest.raises(ValueError, match="bool"):
         persistent.prune_history(dry_run="false")
+
+
+def test_sqlite_compaction_reclaims_pruned_history_and_keeps_live_state(tmp_path):
+    import sqlite3
+    from datetime import datetime, timedelta, timezone
+
+    path = str(tmp_path / "compact.sqlite3")
+    store = SQLiteStore(path)
+    guard = FinGuard(make_policy(daily="100"), store=store,
+                     namespace="maintenance")
+
+    @guard.protect
+    def pay(recipient, amount):
+        return True
+
+    pay("vendor", Decimal("5"), idempotency_key="keep-this-key")
+    pending_id, _ = store.reserve_with_id(
+        "maintenance", Decimal("7"), None, Decimal("100"), 100, 
+        '{"policy":"same"}',
+    )
+
+    old_time = (datetime.now(timezone.utc) - timedelta(days=120)).timestamp()
+    old_day = (datetime.now(timezone.utc) - timedelta(days=120)).date().isoformat()
+    connection = sqlite3.connect(path)
+    connection.execute(
+        "UPDATE reservations SET created_at = ?, utc_day = ? "
+        "WHERE namespace = ? AND idempotency_key = ?",
+        (old_time, old_day, "maintenance", "keep-this-key"),
+    )
+    connection.executemany(
+        """
+        INSERT INTO reservations
+            (namespace, amount, created_at, utc_day, idempotency_key, status)
+        VALUES (?, ?, ?, ?, NULL, 'committed')
+        """,
+        [
+            ("maintenance", "1", old_time, old_day)
+            for _ in range(5000)
+        ],
+    )
+    connection.commit()
+    connection.close()
+
+    # Prune only old terminal history. The pending reservation is protected.
+    result = guard.prune_history(older_than_days=90, dry_run=False)
+    assert result["deleted"] == 5001
+    assert len(guard.list_reservations(status="pending")) == 1
+
+    preview = guard.compact_storage()
+    assert preview["dry_run"] is True
+    assert preview["free_pages_before"] > 0
+    assert preview["estimated_reclaimable_bytes"] > 0
+
+    compacted = guard.compact_storage(dry_run=False)
+    assert compacted["dry_run"] is False
+    assert compacted["file_bytes_after"] < compacted["file_bytes_before"]
+    assert compacted["free_pages_after"] == 0
+
+    # VACUUM must not alter live reservations or the permanent key ledger.
+    pending = guard.list_reservations(status="pending")
+    assert [item["id"] for item in pending] == [pending_id]
+    with pytest.raises(SecurityViolation, match="Duplicate"):
+        pay("vendor", Decimal("5"), idempotency_key="keep-this-key")
+
+
+def test_sqlite_compaction_requires_persistent_store_and_validates_flag(tmp_path):
+    guard = FinGuard(make_policy())
+    with pytest.raises(SecurityViolation, match="SQLiteStore"):
+        guard.compact_storage()
+
+    persistent = FinGuard(
+        make_policy(),
+        store=SQLiteStore(str(tmp_path / "compact-validation.sqlite3")),
+    )
+    with pytest.raises(ValueError, match="bool"):
+        persistent.compact_storage(dry_run=1)
