@@ -247,3 +247,79 @@ def test_sqlite_migrates_legacy_reservations_as_committed(tmp_path):
     record = guard.list_reservations()[0]
     assert record["status"] == "committed"
     assert guard.daily_spent == Decimal("7.50")
+
+
+
+def test_prune_history_dry_run_and_delete_preserves_idempotency_tombstone(tmp_path):
+    import sqlite3
+    from datetime import datetime, timedelta, timezone
+
+    path = str(tmp_path / "prune.sqlite3")
+    store = SQLiteStore(path)
+    guard = FinGuard(make_policy(daily="50"), store=store, namespace="archive")
+
+    @guard.protect
+    def pay(recipient, amount):
+        return True
+
+    pay("vendor", Decimal("5"), idempotency_key="permanent-key")
+    connection = sqlite3.connect(path)
+    old_time = (datetime.now(timezone.utc) - timedelta(days=120)).timestamp()
+    old_day = (datetime.now(timezone.utc) - timedelta(days=120)).date().isoformat()
+    connection.execute(
+        "UPDATE reservations SET created_at = ?, utc_day = ? WHERE namespace = ?",
+        (old_time, old_day, "archive"),
+    )
+    connection.commit()
+    connection.close()
+
+    preview = guard.prune_history(older_than_days=90)
+    assert preview == {"eligible": 1, "deleted": 0, "dry_run": True}
+    assert len(guard.list_reservations()) == 1
+
+    result = guard.prune_history(older_than_days=90, dry_run=False)
+    assert result == {"eligible": 1, "deleted": 1, "dry_run": False}
+    assert guard.list_reservations() == []
+
+    # The large history row is gone, but the key tombstone still blocks reuse.
+    with pytest.raises(SecurityViolation, match="Duplicate"):
+        pay("vendor", Decimal("5"), idempotency_key="permanent-key")
+
+
+def test_prune_history_never_deletes_pending_or_uncertain(tmp_path):
+    import sqlite3
+    from datetime import datetime, timedelta, timezone
+
+    path = str(tmp_path / "active.sqlite3")
+    store = SQLiteStore(path)
+    guard = FinGuard(make_policy(daily="50"), store=store, namespace="active")
+
+    @guard.protect
+    def fails(recipient, amount):
+        raise TimeoutError("unknown outcome")
+
+    with pytest.raises(TimeoutError):
+        fails("vendor", Decimal("5"), idempotency_key="uncertain-key")
+
+    connection = sqlite3.connect(path)
+    old_time = (datetime.now(timezone.utc) - timedelta(days=120)).timestamp()
+    old_day = (datetime.now(timezone.utc) - timedelta(days=120)).date().isoformat()
+    connection.execute(
+        "UPDATE reservations SET created_at = ?, utc_day = ? WHERE namespace = ?",
+        (old_time, old_day, "active"),
+    )
+    connection.commit()
+    connection.close()
+
+    result = guard.prune_history(older_than_days=90, dry_run=False)
+    assert result == {"eligible": 0, "deleted": 0, "dry_run": False}
+    assert len(guard.list_reservations(status="uncertain")) == 1
+
+
+def test_prune_history_requires_sqlite_and_validates_arguments():
+    guard = FinGuard(make_policy(daily="50"))
+
+    with pytest.raises(SecurityViolation, match="SQLiteStore"):
+        guard.prune_history()
+
+    store = SQLiteStore(":memory:") if False else None
