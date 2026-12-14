@@ -78,6 +78,31 @@ except SecurityViolation as exc:
 
 A repeated idempotency key is rejected. FinGuard consumes the optional `idempotency_key` keyword; it is not forwarded to the wrapped function.
 
+## Persistent state with SQLite
+
+Version 0.3.0 adds an optional SQLite store. By default, FinGuard remains in-memory; pass a file-backed `SQLiteStore` to persist reservations and coordinate processes on the same host.
+
+~~~python
+from decimal import Decimal
+from finguard import AgentSecurityPolicy, FinGuard, SQLiteStore
+
+policy = AgentSecurityPolicy(
+    max_single_tx_usd=Decimal("1000"),
+    max_daily_spend_usd=Decimal("5000"),
+    max_tx_per_minute=10,
+    approved_recipients=("approved_vendor",),
+)
+
+store = SQLiteStore("./var/finguard.sqlite3")
+guard = FinGuard(policy, store=store, namespace="payments")
+
+@guard.protect
+def send_payment(recipient, amount):
+    return {"recipient": recipient, "amount": str(amount)}
+~~~
+
+Each worker must use the same database file, namespace, and policy limits to share a budget. SQLite transactions make reservations atomic between local processes. Use a different namespace for an independent budget. SQLite is not a multi-host distributed database; do not use a network filesystem for coordination.
+
 ## What it checks
 
 | Guardrail | Behavior |
@@ -86,7 +111,7 @@ A repeated idempotency key is rejected. FinGuard consumes the optional `idempote
 | Per-transaction limit | Rejects amounts above the configured maximum |
 | Daily spending budget | Reserves budget before the wrapped function runs |
 | Velocity limit | Limits calls within a rolling 60-second window |
-| Idempotency key | Rejects a key that has already been used by this guard instance |
+| Idempotency key | Rejects a key already reserved in the selected store namespace |
 | Decimal math audit | Compares a claimed amount with an independently supplied expected result |
 
 Amounts are parsed as `Decimal`; zero, negative, NaN, and infinite transaction amounts are rejected.
@@ -108,15 +133,17 @@ The expected result must come from trusted application logic. FinGuard compares 
 
 ## Important limitations
 
-FinGuard **0.2.0 is an in-process guard layer**, not a complete payment-security platform.
+FinGuard **0.3.0 is a guardrail library, not a complete payment-security platform.**
 
-- Budget, velocity, and idempotency state live in process memory. They are not shared across workers and are lost on restart.
+- Without `SQLiteStore`, budget, velocity, and idempotency state are process-local and lost on restart.
+- With `SQLiteStore`, reservations persist and coordinate processes sharing the same local database file.
+- SQLite is single-host only; use a different shared-state backend for multi-machine deployments.
 - The daily budget rolls over at the UTC calendar-day boundary while the process is running.
 - If a wrapped operation raises or times out, its reservation is retained. The external outcome may be unknown; reconcile it before attempting a retry.
-- The library does not provide authentication, authorization, durable audit logs, distributed locking, transaction settlement, or human approval workflows.
+- The library does not provide authentication, identity verification, provider-side authorization, multi-host distributed locking, transaction settlement, or human approval workflows.
 - Keep provider-side idempotency, authorization, limits, reconciliation, and any required human approval enabled.
 
-For multi-process or production payment systems, use durable shared state and database-level atomic reservations. Treat FinGuard as an additional defense layer and review the threat model for your integration.
+Treat FinGuard as an additional defense layer. Review your threat model and retain provider-side controls, reconciliation, and any required human approval. SQLite is for one host; multi-host deployments need another shared-state backend.
 
 ## Compatibility
 
@@ -142,7 +169,7 @@ The GitHub Actions test workflow runs the test suite on Python 3.9–3.13.
 - [x] In-process daily budget and velocity reservations
 - [x] Idempotency-key checks
 - [x] Sync and async decorators
-- [ ] Durable shared state and cross-process atomic reservations
+- [x] Optional SQLite persistence and same-host cross-process atomic reservations
 - [ ] Native integrations for popular AI-agent tool interfaces
 - [ ] Human-in-the-loop approval hooks
 - [ ] Structured audit events and observability
