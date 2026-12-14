@@ -193,10 +193,11 @@ class SQLiteStore:
     def reserve(self, namespace, amount, idempotency_key,
                 max_daily_spend, max_tx_per_minute, policy_signature):
         """Backward-compatible reservation call returning current daily spend."""
-        _, daily_spent = self.reserve_with_id(
+        reservation_id, daily_spent = self.reserve_with_id(
             namespace, amount, idempotency_key, max_daily_spend,
             max_tx_per_minute, policy_signature,
         )
+        self.set_status(namespace, reservation_id, "committed", ("pending",))
         return daily_spent
 
     def set_status(self, namespace, reservation_id, status, allowed_from):
