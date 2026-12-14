@@ -366,6 +366,67 @@ class SQLiteStore:
                 connection.rollback()
             connection.close()
 
+    def compact_database(self, dry_run=True):
+        """Report reclaimable SQLite space or compact the database with VACUUM.
+
+        dry_run=True is read-only and reports free pages plus an estimated
+        reclaimable byte count. With dry_run=False, VACUUM rebuilds the
+        database file and reclaims unused pages. It requires an exclusive
+        database lock and may wait up to the configured connection timeout
+        for other readers/writers. Schedule compaction during low traffic.
+        """
+        if not isinstance(dry_run, bool):
+            raise ValueError("dry_run must be a bool")
+
+        connection = self._connect()
+        try:
+            page_size = connection.execute("PRAGMA page_size").fetchone()[0]
+            page_count = connection.execute("PRAGMA page_count").fetchone()[0]
+            freelist_count = connection.execute(
+                "PRAGMA freelist_count"
+            ).fetchone()[0]
+            before_bytes = os.path.getsize(self.path)
+            estimated_reclaimable = freelist_count * page_size
+
+            if dry_run:
+                return {
+                    "dry_run": True,
+                    "file_bytes_before": before_bytes,
+                    "file_bytes_after": before_bytes,
+                    "page_size": page_size,
+                    "page_count_before": page_count,
+                    "free_pages_before": freelist_count,
+                    "estimated_reclaimable_bytes": estimated_reclaimable,
+                    "reclaimed_bytes": 0,
+                }
+
+            # VACUUM must run outside an explicit transaction. The connection
+            # is in autocommit mode; SQLite obtains the required database lock.
+            connection.execute("VACUUM")
+            connection.execute("PRAGMA optimize")
+
+            after_page_count = connection.execute(
+                "PRAGMA page_count"
+            ).fetchone()[0]
+            after_bytes = os.path.getsize(self.path)
+            after_free_pages = connection.execute(
+                "PRAGMA freelist_count"
+            ).fetchone()[0]
+            return {
+                "dry_run": False,
+                "file_bytes_before": before_bytes,
+                "file_bytes_after": after_bytes,
+                "page_size": page_size,
+                "page_count_before": page_count,
+                "page_count_after": after_page_count,
+                "free_pages_before": freelist_count,
+                "free_pages_after": after_free_pages,
+                "estimated_reclaimable_bytes": estimated_reclaimable,
+                "reclaimed_bytes": max(0, before_bytes - after_bytes),
+            }
+        finally:
+            connection.close()
+
     def daily_spent(self, namespace):
         """Return active reservations for the current UTC day."""
         utc_day = datetime.now(timezone.utc).date().isoformat()
