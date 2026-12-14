@@ -181,3 +181,99 @@ def test_async_protect_supports_keyword_only_parameters():
     )
     assert result == ("vendor", Decimal("12.50"), "async invoice")
     assert guard.daily_spent == Decimal("12.50")
+
+
+
+def test_successful_call_marks_reservation_committed():
+    guard = make_guard()
+
+    @guard.protect
+    def pay(recipient, amount):
+        return "ok"
+
+    assert pay("vendor", Decimal("10"), idempotency_key="success-1") == "ok"
+    records = guard.list_reservations()
+    assert records[0]["status"] == "committed"
+    assert records[0]["amount"] == Decimal("10")
+
+
+def test_failed_call_is_uncertain_and_keeps_budget_reserved():
+    guard = make_guard()
+
+    @guard.protect
+    def pay(recipient, amount):
+        raise TimeoutError("provider response timed out")
+
+    with pytest.raises(TimeoutError):
+        pay("vendor", Decimal("40"), idempotency_key="timeout-1")
+
+    record = guard.list_reservations()[0]
+    assert record["status"] == "uncertain"
+    assert guard.daily_spent == Decimal("40")
+
+
+def test_reconcile_not_executed_releases_budget_and_idempotency_key():
+    guard = make_guard()
+
+    @guard.protect
+    def pay(recipient, amount):
+        raise RuntimeError("known pre-provider failure")
+
+    with pytest.raises(RuntimeError):
+        pay("vendor", Decimal("40"), idempotency_key="retry-1")
+
+    record = guard.list_reservations()[0]
+    resolved = guard.reconcile(record["id"], outcome="not_executed")
+    assert resolved["status"] == "released"
+    assert guard.daily_spent == Decimal("0")
+
+    @guard.protect
+    def retry(recipient, amount):
+        return "sent"
+
+    assert retry("vendor", Decimal("40"), idempotency_key="retry-1") == "sent"
+
+
+def test_reconcile_succeeded_keeps_budget_and_prevents_duplicate_key():
+    guard = make_guard()
+
+    @guard.protect
+    def pay(recipient, amount):
+        raise TimeoutError("unknown provider outcome")
+
+    with pytest.raises(TimeoutError):
+        pay("vendor", Decimal("25"), idempotency_key="uncertain-2")
+
+    record = guard.list_reservations()[0]
+    resolved = guard.reconcile(record["id"], outcome="succeeded")
+    assert resolved["status"] == "committed"
+    assert guard.daily_spent == Decimal("25")
+
+    with pytest.raises(SecurityViolation, match="Duplicate"):
+        pay("vendor", Decimal("25"), idempotency_key="uncertain-2")
+
+
+def test_only_pending_or_uncertain_reservations_can_be_reconciled():
+    guard = make_guard()
+
+    @guard.protect
+    def pay(recipient, amount):
+        return True
+
+    pay("vendor", Decimal("5"))
+    record = guard.list_reservations()[0]
+    with pytest.raises(SecurityViolation, match="reconcilable"):
+        guard.reconcile(record["id"], outcome="not_executed")
+
+
+def test_async_failure_marks_reservation_uncertain():
+    guard = make_guard()
+
+    @guard.protect
+    async def pay(*, recipient, amount):
+        raise TimeoutError("async provider timeout")
+
+    with pytest.raises(TimeoutError):
+        asyncio.run(pay(recipient="vendor", amount=Decimal("8")))
+
+    assert guard.list_reservations()[0]["status"] == "uncertain"
