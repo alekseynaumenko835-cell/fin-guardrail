@@ -123,3 +123,47 @@ def test_async_function_is_supported():
     result = asyncio.run(pay("vendor", Decimal("12")))
     assert result == Decimal("12")
     assert guard.daily_spent == Decimal("12")
+
+
+
+def test_protect_supports_keyword_arguments():
+    guard = make_guard()
+
+    @guard.protect
+    def pay(recipient, amount, memo="default"):
+        return recipient, amount, memo
+
+    assert pay(recipient="vendor", amount="12.50", memo="invoice") == (
+        "vendor", Decimal("12.50"), "invoice"
+    )
+
+
+def test_protect_supports_keyword_only_parameters():
+    guard = make_guard()
+
+    @guard.protect
+    def pay(*, recipient, amount, memo="default"):
+        return recipient, amount, memo
+
+    assert pay(recipient="vendor", amount="12.50", memo="invoice") == (
+        "vendor", Decimal("12.50"), "invoice"
+    )
+
+
+def test_protect_supports_mixed_positional_and_keyword_only_parameters():
+    guard = make_guard()
+
+    @guard.protect
+    def pay(reference, *, recipient, amount):
+        return reference, recipient, amount
+
+    assert pay("ref-1", recipient="vendor", amount="12.50") == (
+        "ref-1", "vendor", Decimal("12.50")
+    )
+
+
+def test_protect_rejects_functions_without_required_policy_parameters():
+    guard = make_guard()
+
+    with pytest.raises(TypeError, match="recipient.*amount"):
+        guard.protect(lambda value: value)
