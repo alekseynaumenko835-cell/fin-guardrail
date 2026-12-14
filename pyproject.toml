@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fin-guardrail"
-version = "0.2.0"
-description = "Zero-trust security & deterministic math guardrails for financial AI agents"
+version = "0.3.0"
+description = "Deterministic security guardrails with persistent SQLite reservations for financial AI agents"
 readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "MIT"}
