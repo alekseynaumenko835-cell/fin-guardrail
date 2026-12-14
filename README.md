@@ -171,6 +171,24 @@ result = guard.prune_history(older_than_days=90, dry_run=False)
 
 Only old `committed` and `released` history rows are eligible. `pending` and `uncertain` reservations are never pruned. FinGuard keeps a compact SHA-256 idempotency-key tombstone for committed operations even after their detailed history row is deleted, so pruning does not make a previously used key reusable. These tombstones are retained indefinitely by default; this favors duplicate-execution safety over a strictly bounded database size.
 
+### Reclaiming SQLite disk space
+
+Deleting old history makes pages reusable by SQLite, but it does not necessarily shrink the database file on disk. Inspect reclaimable space first:
+
+```python
+preview = guard.compact_storage()  # read-only estimate
+print(preview)
+```
+
+To rebuild the database file and reclaim unused pages, run this during a quiet maintenance window:
+
+```python
+result = guard.compact_storage(dry_run=False)
+print(result["file_bytes_before"], result["file_bytes_after"])
+```
+
+This runs SQLite `VACUUM`. It may temporarily block other processes using the same database file and waits up to the configured SQLite timeout. Do not run it on every request; schedule it after meaningful history pruning and preferably during low traffic. Compaction preserves active reservations, namespace policies, and idempotency-key tombstones. It does not remove permanent idempotency tombstones, so that ledger can continue growing slowly.
+
 ## Important limitations
 
 FinGuard is a guardrail library, not a complete payment-security platform.
@@ -214,6 +232,7 @@ The GitHub Actions test workflow runs the test suite on Python 3.9–3.13.
 - [x] Idempotency-key checks
 - [x] Reservation lifecycle states and manual reconciliation
 - [x] Explicit SQLite history pruning with permanent idempotency tombstones
+- [x] SQLite VACUUM maintenance with dry-run space estimates
 - [x] Sync and async decorators
 - [x] Optional SQLite persistence and same-host cross-process atomic reservations
 - [ ] Native integrations for popular AI-agent tool interfaces
