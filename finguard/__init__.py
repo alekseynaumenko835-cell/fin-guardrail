@@ -10,9 +10,7 @@ from typing import Callable, List, Optional, Set, Tuple
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-
-class SecurityViolation(Exception):
-    """Raised when an AI agent violates a financial security boundary."""
+from .storage import SQLiteStore, SecurityViolation
 
 
 class MathAuditError(SecurityViolation):
@@ -35,10 +33,8 @@ class AgentSecurityPolicy(BaseModel):
             value = getattr(self, field_name)
             if not value.is_finite() or value <= 0:
                 raise ValueError("%s must be a finite positive Decimal" % field_name)
-
         if self.max_tx_per_minute <= 0:
             raise ValueError("max_tx_per_minute must be a positive integer")
-
         if not self.approved_recipients:
             raise ValueError("approved_recipients must not be empty")
         if any(not isinstance(item, str) or not item.strip()
@@ -50,14 +46,22 @@ class AgentSecurityPolicy(BaseModel):
 
 
 class FinGuard:
-    """Guard synchronous and asynchronous functions that execute financial actions.
+    """Guard synchronous and asynchronous financial tool functions.
 
-    State is process-local and in-memory. Use a durable shared store and an
-    external idempotency mechanism for multi-process or production deployments.
+    Without a store, reservation state is process-local and in-memory.
+    Pass SQLiteStore to persist state and coordinate processes on one host.
     """
 
-    def __init__(self, policy: AgentSecurityPolicy):
+    def __init__(self, policy: AgentSecurityPolicy,
+                 store: Optional[SQLiteStore] = None,
+                 namespace: str = "default"):
+        if not isinstance(namespace, str) or not namespace.strip():
+            raise ValueError("namespace must be a non-empty string")
+        if store is not None and not isinstance(store, SQLiteStore):
+            raise TypeError("store must be a SQLiteStore or None")
         self.policy = policy
+        self.store = store
+        self.namespace = namespace
         self.daily_spent = Decimal("0")
         self.tx_timestamps: List[float] = []
         self._utc_day = datetime.now(timezone.utc).date()
@@ -92,46 +96,49 @@ class FinGuard:
             )
         return expected
 
-    def _reserve(self, recipient: str, amount, idempotency_key: Optional[str]) -> Decimal:
+    def _reserve(self, recipient: str, amount,
+                 idempotency_key: Optional[str]) -> Decimal:
         value = self._as_decimal(amount, "amount")
         if value <= 0:
             raise SecurityViolation("amount must be greater than zero")
         if not isinstance(recipient, str) or not recipient.strip():
             raise SecurityViolation("recipient must be a non-empty string")
-
         key = idempotency_key
         if key is not None and (not isinstance(key, str) or not key.strip()):
             raise SecurityViolation("idempotency_key must be a non-empty string")
+        if recipient not in self.policy.approved_recipients:
+            raise SecurityViolation("Blocked unauthorized recipient: %s" % recipient)
+        if value > self.policy.max_single_tx_usd:
+            raise SecurityViolation(
+                "Amount %s exceeds single transaction limit %s"
+                % (value, self.policy.max_single_tx_usd)
+            )
+
+        # Commit the reservation before executing the wrapped function. If the
+        # external call fails or times out, keep it: its outcome may be unknown.
+        if self.store is not None:
+            self.daily_spent = self.store.reserve(
+                self.namespace, value, key,
+                self.policy.max_daily_spend_usd,
+                self.policy.max_tx_per_minute,
+            )
+            return value
 
         now = time.monotonic()
         today = datetime.now(timezone.utc).date()
-
-        # Reserve budget and velocity atomically before calling the tool. A failed
-        # or timed-out external call keeps its reservation: its outcome may be
-        # unknown, so releasing the budget could permit a duplicate payment.
         with self._lock:
             if today != self._utc_day:
                 self._utc_day = today
                 self.daily_spent = Decimal("0")
                 self.tx_timestamps = []
-
-            if recipient not in self.policy.approved_recipients:
-                raise SecurityViolation("Blocked unauthorized recipient: %s" % recipient)
-            if value > self.policy.max_single_tx_usd:
-                raise SecurityViolation(
-                    "Amount %s exceeds single transaction limit %s"
-                    % (value, self.policy.max_single_tx_usd)
-                )
             if key is not None and key in self._idempotency_keys:
                 raise SecurityViolation("Duplicate idempotency_key")
             if self.daily_spent + value > self.policy.max_daily_spend_usd:
                 raise SecurityViolation("Daily spending limit exceeded")
-
             self.tx_timestamps = [stamp for stamp in self.tx_timestamps
                                   if now - stamp < 60]
             if len(self.tx_timestamps) >= self.policy.max_tx_per_minute:
                 raise SecurityViolation("Rate limit exceeded")
-
             self.daily_spent += value
             self.tx_timestamps.append(now)
             if key is not None:
@@ -153,7 +160,6 @@ class FinGuard:
             idempotency_key = kwargs.pop("idempotency_key", None)
             value = self._reserve(recipient, amount, idempotency_key)
             return func(recipient, value, *args, **kwargs)
-
         return wrapper
 
 
@@ -162,4 +168,5 @@ __all__ = [
     "MathAuditError",
     "AgentSecurityPolicy",
     "FinGuard",
+    "SQLiteStore",
 ]
