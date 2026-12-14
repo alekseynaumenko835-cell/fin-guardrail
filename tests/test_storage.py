@@ -348,7 +348,7 @@ def test_sqlite_compaction_reclaims_pruned_history_and_keeps_live_state(tmp_path
     pay("vendor", Decimal("5"), idempotency_key="keep-this-key")
     pending_id, _ = store.reserve_with_id(
         "maintenance", Decimal("7"), None, Decimal("100"), 100, 
-        '{"policy":"same"}',
+        '{"approved_recipients":["vendor"],"max_daily_spend_usd":"100","max_single_tx_usd":"100","max_tx_per_minute":100}',
     )
 
     old_time = (datetime.now(timezone.utc) - timedelta(days=120)).timestamp()
