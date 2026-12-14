@@ -1,5 +1,6 @@
 """Durable SQLite-backed reservation storage for FinGuard."""
 
+import hashlib
 import os
 import sqlite3
 import time
@@ -54,6 +55,17 @@ class SQLiteStore:
                 )
                 """
             )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS idempotency_keys (
+                    namespace TEXT NOT NULL,
+                    key_hash TEXT NOT NULL,
+                    reservation_id INTEGER NOT NULL,
+                    created_at REAL NOT NULL,
+                    PRIMARY KEY(namespace, key_hash)
+                )
+                """
+            )
             columns = {
                 row[1] for row in connection.execute(
                     "PRAGMA table_info(reservations)"
@@ -92,6 +104,25 @@ class SQLiteStore:
                 ON reservations(namespace, status, id)
                 """
             )
+            # Migrate active historical keys into a compact permanent ledger.
+            # This prevents a pruned reservation row from making a key reusable.
+            legacy_keys = connection.execute(
+                """
+                SELECT namespace, idempotency_key, id, created_at
+                FROM reservations
+                WHERE idempotency_key IS NOT NULL AND status != 'released'
+                """
+            ).fetchall()
+            for key_namespace, key_value, reservation_id, created_at in legacy_keys:
+                key_hash = hashlib.sha256(key_value.encode("utf-8")).hexdigest()
+                connection.execute(
+                    """
+                    INSERT OR IGNORE INTO idempotency_keys
+                        (namespace, key_hash, reservation_id, created_at)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (key_namespace, key_hash, reservation_id, created_at),
+                )
         finally:
             connection.close()
 
@@ -139,14 +170,18 @@ class SQLiteStore:
                     "Policy mismatch for SQLite namespace; use identical limits and recipients"
                 )
 
+            key_hash = None
             if idempotency_key is not None:
+                key_hash = hashlib.sha256(
+                    idempotency_key.encode("utf-8")
+                ).hexdigest()
                 duplicate = connection.execute(
                     """
-                    SELECT 1 FROM reservations
-                    WHERE namespace = ? AND idempotency_key = ? AND status != 'released'
+                    SELECT 1 FROM idempotency_keys
+                    WHERE namespace = ? AND key_hash = ?
                     LIMIT 1
                     """,
-                    (namespace, idempotency_key),
+                    (namespace, key_hash),
                 ).fetchone()
                 if duplicate:
                     raise SecurityViolation("Duplicate idempotency_key")
@@ -181,6 +216,15 @@ class SQLiteStore:
                 (namespace, str(value), now, utc_day, idempotency_key),
             )
             reservation_id = cursor.lastrowid
+            if key_hash is not None:
+                connection.execute(
+                    """
+                    INSERT INTO idempotency_keys
+                        (namespace, key_hash, reservation_id, created_at)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (namespace, key_hash, reservation_id, now),
+                )
             connection.commit()
             return reservation_id, spent + value
         except sqlite3.IntegrityError as exc:
@@ -228,6 +272,15 @@ class SQLiteStore:
                 """,
                 (namespace, reservation_id),
             ).fetchone()
+            if status == "released" and row[4] is not None:
+                key_hash = hashlib.sha256(row[4].encode("utf-8")).hexdigest()
+                connection.execute(
+                    """
+                    DELETE FROM idempotency_keys
+                    WHERE namespace = ? AND key_hash = ? AND reservation_id = ?
+                    """,
+                    (namespace, key_hash, reservation_id),
+                )
             connection.commit()
             return self._reservation_dict(row)
         finally:
@@ -263,6 +316,54 @@ class SQLiteStore:
                 ).fetchall()
             return [self._reservation_dict(row) for row in rows]
         finally:
+            connection.close()
+
+    def prune_reservations(self, namespace, older_than_days=90, dry_run=True):
+        """Prune old terminal history while preserving permanent key tombstones.
+
+        Pending and uncertain rows are never eligible. Committed rows with
+        idempotency keys may be deleted from the history table, but their
+        SHA-256 key tombstones remain to prevent duplicate execution forever.
+        Released rows are also eligible; their key tombstones were removed
+        when they were released.
+
+        dry_run=True reports the number of eligible rows without deleting them.
+        """
+        if (not isinstance(older_than_days, int)
+                or isinstance(older_than_days, bool)
+                or older_than_days < 1):
+            raise ValueError("older_than_days must be a positive integer")
+        if not isinstance(dry_run, bool):
+            raise ValueError("dry_run must be a bool")
+        cutoff = time.time() - older_than_days * 86400
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            count = connection.execute(
+                """
+                SELECT COUNT(*) FROM reservations
+                WHERE namespace = ?
+                  AND status IN ('committed', 'released')
+                  AND created_at < ?
+                """,
+                (namespace, cutoff),
+            ).fetchone()[0]
+            if not dry_run:
+                connection.execute(
+                    """
+                    DELETE FROM reservations
+                    WHERE namespace = ?
+                      AND status IN ('committed', 'released')
+                      AND created_at < ?
+                    """,
+                    (namespace, cutoff),
+                )
+            connection.commit()
+            return {"eligible": count, "deleted": 0 if dry_run else count,
+                    "dry_run": dry_run}
+        finally:
+            if connection.in_transaction:
+                connection.rollback()
             connection.close()
 
     def daily_spent(self, namespace):
