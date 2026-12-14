@@ -145,22 +145,21 @@ Every protected call creates a reservation before the wrapped function executes.
 Inspect records and resolve an uncertain operation only after checking the provider:
 
 ```python
-# Review recent operations that need investigation.
-for reservation in guard.list_reservations(status="uncertain"):
-    print(reservation)
+# Select a record, then check its status with the payment provider.
+reservation = guard.list_reservations(status="uncertain")[0]
 
-# Provider confirms that the operation succeeded:
-guard.reconcile(reservation_id, outcome="succeeded")
+# If the provider confirms execution:
+guard.reconcile(reservation["id"], outcome="succeeded")
 
-# Use this only after confirming that the provider did not execute it:
-guard.reconcile(reservation_id, outcome="not_executed")
+# Alternatively, only if the provider confirms no execution:
+# guard.reconcile(reservation["id"], outcome="not_executed")
 ```
 
 A process crash may leave a `pending` reservation. It is intentionally treated as a budget hold until reviewed. Reconciliation does not contact a payment provider and does not prove settlement; it records the operator's decision. Keep provider-side idempotency and transaction history as the source of truth.
 
 ## Important limitations
 
-FinGuard **0.3.0 is a guardrail library, not a complete payment-security platform.**
+FinGuard is a guardrail library, not a complete payment-security platform.
 
 - Without `SQLiteStore`, budget, velocity, and idempotency state are process-local and lost on restart.
 - With `SQLiteStore`, reservations persist and coordinate processes sharing the same local database file.
