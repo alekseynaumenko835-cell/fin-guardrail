@@ -157,6 +157,20 @@ guard.reconcile(reservation["id"], outcome="succeeded")
 
 A process crash may leave a `pending` reservation. It is intentionally treated as a budget hold until reviewed. Reconciliation does not contact a payment provider and does not prove settlement; it records the operator's decision. Keep provider-side idempotency and transaction history as the source of truth.
 
+### Safe history retention
+
+SQLite history can be pruned explicitly after a retention period. The operation is a dry run by default:
+
+```python
+# Preview eligible terminal records older than 90 days.
+preview = guard.prune_history(older_than_days=90)
+
+# Apply only after reviewing the preview.
+result = guard.prune_history(older_than_days=90, dry_run=False)
+```
+
+Only old `committed` and `released` history rows are eligible. `pending` and `uncertain` reservations are never pruned. FinGuard keeps a compact SHA-256 idempotency-key tombstone for committed operations even after their detailed history row is deleted, so pruning does not make a previously used key reusable. These tombstones are retained indefinitely by default; this favors duplicate-execution safety over a strictly bounded database size.
+
 ## Important limitations
 
 FinGuard is a guardrail library, not a complete payment-security platform.
@@ -199,6 +213,7 @@ The GitHub Actions test workflow runs the test suite on Python 3.9–3.13.
 - [x] In-process daily budget and velocity reservations
 - [x] Idempotency-key checks
 - [x] Reservation lifecycle states and manual reconciliation
+- [x] Explicit SQLite history pruning with permanent idempotency tombstones
 - [x] Sync and async decorators
 - [x] Optional SQLite persistence and same-host cross-process atomic reservations
 - [ ] Native integrations for popular AI-agent tool interfaces
