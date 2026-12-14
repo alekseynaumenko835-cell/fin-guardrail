@@ -1,0 +1,140 @@
+"""Durable SQLite-backed reservation storage for FinGuard."""
+
+import os
+import sqlite3
+import time
+from datetime import datetime, timezone
+from decimal import Decimal
+
+
+class SecurityViolation(Exception):
+    """Raised when a financial action violates a configured security boundary."""
+
+
+class SQLiteStore:
+    """Persistent, process-safe reservation store backed by a local SQLite database.
+
+    SQLite serializes write transactions, so separate processes sharing this
+    database file observe atomic budget, velocity, and idempotency checks.
+    This is intended for processes on one host and a local filesystem; it is
+    not a distributed database or a multi-host coordination service.
+    """
+
+    def __init__(self, path, timeout=10.0):
+        if not isinstance(path, (str, os.PathLike)) or not str(path).strip():
+            raise ValueError("path must be a non-empty filesystem path")
+        if str(path) == ":memory:":
+            raise ValueError("SQLiteStore requires a file-backed database")
+        if not isinstance(timeout, (int, float)) or timeout <= 0:
+            raise ValueError("timeout must be positive")
+        self.path = os.fspath(path)
+        self.timeout = float(timeout)
+        parent = os.path.dirname(os.path.abspath(self.path))
+        os.makedirs(parent, exist_ok=True)
+        with self._connect() as connection:
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS reservations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    namespace TEXT NOT NULL,
+                    amount TEXT NOT NULL,
+                    created_at REAL NOT NULL,
+                    utc_day TEXT NOT NULL,
+                    idempotency_key TEXT
+                )
+                """
+            )
+            connection.execute(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS
+                idx_reservations_namespace_key
+                ON reservations(namespace, idempotency_key)
+                WHERE idempotency_key IS NOT NULL
+                """
+            )
+            connection.execute(
+                """
+                CREATE INDEX IF NOT EXISTS
+                idx_reservations_namespace_day
+                ON reservations(namespace, utc_day)
+                """
+            )
+            connection.execute(
+                """
+                CREATE INDEX IF NOT EXISTS
+                idx_reservations_namespace_time
+                ON reservations(namespace, created_at)
+                """
+            )
+
+    def _connect(self):
+        connection = sqlite3.connect(
+            self.path, timeout=self.timeout, isolation_level=None
+        )
+        connection.execute("PRAGMA busy_timeout = %d" % int(self.timeout * 1000))
+        return connection
+
+    def reserve(self, namespace, amount, idempotency_key,
+                max_daily_spend, max_tx_per_minute):
+        """Atomically reserve budget and velocity, returning current daily spend."""
+        now = time.time()
+        utc_day = datetime.now(timezone.utc).date().isoformat()
+        value = Decimal(amount)
+        daily_limit = Decimal(max_daily_spend)
+
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+
+            if idempotency_key is not None:
+                duplicate = connection.execute(
+                    """
+                    SELECT 1 FROM reservations
+                    WHERE namespace = ? AND idempotency_key = ?
+                    LIMIT 1
+                    """,
+                    (namespace, idempotency_key),
+                ).fetchone()
+                if duplicate:
+                    raise SecurityViolation("Duplicate idempotency_key")
+
+            row = connection.execute(
+                """
+                SELECT COALESCE(SUM(CAST(amount AS NUMERIC)), 0)
+                FROM reservations WHERE namespace = ? AND utc_day = ?
+                """,
+                (namespace, utc_day),
+            ).fetchone()
+            spent = Decimal(str(row[0]))
+            if spent + value > daily_limit:
+                raise SecurityViolation("Daily spending limit exceeded")
+
+            row = connection.execute(
+                """
+                SELECT COUNT(*) FROM reservations
+                WHERE namespace = ? AND created_at > ?
+                """,
+                (namespace, now - 60.0),
+            ).fetchone()
+            if row[0] >= max_tx_per_minute:
+                raise SecurityViolation("Rate limit exceeded")
+
+            connection.execute(
+                """
+                INSERT INTO reservations
+                    (namespace, amount, created_at, utc_day, idempotency_key)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (namespace, str(value), now, utc_day, idempotency_key),
+            )
+            return spent + value
+        except sqlite3.IntegrityError as exc:
+            raise SecurityViolation("Duplicate idempotency_key") from exc
+        finally:
+            if connection.in_transaction:
+                connection.rollback()
+            connection.close()
+
+
+__all__ = ["SQLiteStore", "SecurityViolation"]
