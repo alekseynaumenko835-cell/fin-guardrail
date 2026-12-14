@@ -76,7 +76,7 @@ except SecurityViolation as exc:
     print(f"Blocked by FinGuard: {exc}")
 ```
 
-A repeated idempotency key is rejected. FinGuard consumes the optional `idempotency_key` keyword; it is not forwarded to the wrapped function.
+A repeated active idempotency key is rejected. FinGuard consumes the optional `idempotency_key` keyword; it is not forwarded to the wrapped function.
 
 ## Persistent state with SQLite
 
@@ -131,6 +131,33 @@ guard.verify_math(
 
 The expected result must come from trusted application logic. FinGuard compares values; it does not independently derive the expected financial calculation.
 
+## Reservation lifecycle and reconciliation
+
+Every protected call creates a reservation before the wrapped function executes.
+
+| Status | Meaning | Counts against daily budget? |
+| --- | --- | --- |
+| `pending` | Reserved; execution has not yet been recorded as complete | Yes |
+| `committed` | Wrapped function returned normally | Yes |
+| `uncertain` | Wrapped function raised; external outcome may be unknown | Yes |
+| `released` | Operator confirmed the operation was not executed | No |
+
+Inspect records and resolve an uncertain operation only after checking the provider:
+
+```python
+# Review recent operations that need investigation.
+for reservation in guard.list_reservations(status="uncertain"):
+    print(reservation)
+
+# Provider confirms that the operation succeeded:
+guard.reconcile(reservation_id, outcome="succeeded")
+
+# Use this only after confirming that the provider did not execute it:
+guard.reconcile(reservation_id, outcome="not_executed")
+```
+
+A process crash may leave a `pending` reservation. It is intentionally treated as a budget hold until reviewed. Reconciliation does not contact a payment provider and does not prove settlement; it records the operator's decision. Keep provider-side idempotency and transaction history as the source of truth.
+
 ## Important limitations
 
 FinGuard **0.3.0 is a guardrail library, not a complete payment-security platform.**
@@ -138,8 +165,12 @@ FinGuard **0.3.0 is a guardrail library, not a complete payment-security platfor
 - Without `SQLiteStore`, budget, velocity, and idempotency state are process-local and lost on restart.
 - With `SQLiteStore`, reservations persist and coordinate processes sharing the same local database file.
 - SQLite is single-host only; use a different shared-state backend for multi-machine deployments.
-- The daily budget rolls over at the UTC calendar-day boundary while the process is running.
-- If a wrapped operation raises or times out, its reservation is retained. The external outcome may be unknown; reconcile it before attempting a retry.
+- The daily budget rolls over at the UTC calendar-day boundary.
+- A successful wrapped call moves its reservation to `committed`.
+- If a wrapped call raises or times out, its reservation moves to `uncertain` and continues consuming budget. A process crash can leave a reservation in `pending`.
+- Pending and uncertain reservations are never released automatically. Check the payment provider or external system before reconciling an outcome.
+- Use `guard.list_reservations()` to inspect recent records. Use `guard.reconcile(id, outcome="succeeded")` when the provider confirms execution, or `guard.reconcile(id, outcome="not_executed")` only when you have verified that it did not execute. The latter releases the budget hold and permits reuse of that reservation's idempotency key.
+- Reconciliation is an operator decision; FinGuard cannot determine whether an external payment actually settled.
 - The library does not provide authentication, identity verification, provider-side authorization, multi-host distributed locking, transaction settlement, or human approval workflows.
 - Keep provider-side idempotency, authorization, limits, reconciliation, and any required human approval enabled.
 
@@ -168,6 +199,7 @@ The GitHub Actions test workflow runs the test suite on Python 3.9–3.13.
 - [x] Recipient allowlisting and transaction limits
 - [x] In-process daily budget and velocity reservations
 - [x] Idempotency-key checks
+- [x] Reservation lifecycle states and manual reconciliation
 - [x] Sync and async decorators
 - [x] Optional SQLite persistence and same-host cross-process atomic reservations
 - [ ] Native integrations for popular AI-agent tool interfaces
