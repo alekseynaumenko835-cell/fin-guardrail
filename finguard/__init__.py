@@ -268,6 +268,19 @@ class FinGuard:
             self.namespace, older_than_days=older_than_days, dry_run=dry_run
         )
 
+    def compact_storage(self, dry_run=True):
+        """Inspect or reclaim unused SQLite file space.
+
+        The default is a read-only estimate. Run the actual VACUUM operation
+        during a maintenance window; it may temporarily block other processes
+        using the same database file.
+        """
+        if self.store is None:
+            raise SecurityViolation(
+                "Storage compaction requires a persistent SQLiteStore"
+            )
+        return self.store.compact_database(dry_run=dry_run)
+
     def protect(self, func: Callable):
         """Protect a function accepting named recipient and amount parameters.
 
