@@ -6,7 +6,7 @@ import time
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from functools import wraps
-from typing import Callable, List, Optional, Set
+from typing import Callable, List, Optional, Set, Tuple
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
@@ -27,7 +27,7 @@ class AgentSecurityPolicy(BaseModel):
     max_single_tx_usd: Decimal = Decimal("1000.00")
     max_daily_spend_usd: Decimal = Decimal("5000.00")
     max_tx_per_minute: int = 3
-    approved_recipients: List[str]
+    approved_recipients: Tuple[str, ...]
 
     @model_validator(mode="after")
     def validate_policy(self):
