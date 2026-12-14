@@ -1,6 +1,7 @@
 """Deterministic security guardrails for financial AI-agent tools."""
 
 import inspect
+import json
 import threading
 import time
 from datetime import datetime, timezone
@@ -117,10 +118,21 @@ class FinGuard:
         # Commit the reservation before executing the wrapped function. If the
         # external call fails or times out, keep it: its outcome may be unknown.
         if self.store is not None:
+            policy_signature = json.dumps(
+                {
+                    "max_single_tx_usd": str(self.policy.max_single_tx_usd),
+                    "max_daily_spend_usd": str(self.policy.max_daily_spend_usd),
+                    "max_tx_per_minute": self.policy.max_tx_per_minute,
+                    "approved_recipients": list(self.policy.approved_recipients),
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            )
             self.daily_spent = self.store.reserve(
                 self.namespace, value, key,
                 self.policy.max_daily_spend_usd,
                 self.policy.max_tx_per_minute,
+                policy_signature,
             )
             return value
 
