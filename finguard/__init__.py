@@ -254,6 +254,20 @@ class FinGuard:
             reservation_id, target, self._RECONCILABLE_STATUSES
         )
 
+    def prune_history(self, older_than_days=90, dry_run=True):
+        """Prune old SQLite history; pending/uncertain holds are never deleted.
+
+        A dry run is the default. Permanent idempotency-key tombstones are kept
+        even when their corresponding old committed history rows are pruned.
+        """
+        if self.store is None:
+            raise SecurityViolation(
+                "History pruning requires a persistent SQLiteStore"
+            )
+        return self.store.prune_reservations(
+            self.namespace, older_than_days=older_than_days, dry_run=dry_run
+        )
+
     def protect(self, func: Callable):
         """Protect a function accepting named recipient and amount parameters.
 
