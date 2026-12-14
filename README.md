@@ -1,26 +1,52 @@
-# 🛡️ fin-guardrail
+<div align="center">
 
-Zero-trust security and deterministic math guardrails for financial AI-agent tools.
+# FinGuard
 
-FinGuard is a Python guard layer placed immediately before a tool that can move money. It applies deterministic recipient, amount, budget, velocity, idempotency, and arithmetic checks independently of an LLM's instructions.
+### Deterministic security guardrails for financial AI agents.
 
-## What's new in 0.2.0
+**Put a policy-enforcing layer between an AI agent and tools that can move money.**
 
-- Rejects zero, negative, NaN, and infinite transaction amounts.
-- Validates and freezes policy configuration.
-- Reserves daily budget and velocity slots atomically before tool execution.
-- Resets the in-memory daily budget at the UTC calendar-day boundary.
-- Supports optional per-call idempotency keys.
-- Supports both synchronous and asynchronous decorated functions.
-- Adds automated tests for security boundaries and concurrency.
+[![PyPI version](https://img.shields.io/pypi/v/fin-guardrail?logo=pypi&logoColor=white)](https://pypi.org/project/fin-guardrail/)
+[![Python versions](https://img.shields.io/pypi/pyversions/fin-guardrail)](https://pypi.org/project/fin-guardrail/)
+[![Tests](https://github.com/alekseynaumenko835-cell/fin-guardrail/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/alekseynaumenko835-cell/fin-guardrail/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/alekseynaumenko835-cell/fin-guardrail?style=social)](https://github.com/alekseynaumenko835-cell/fin-guardrail/stargazers)
 
-## Install
+[Documentation](#quickstart) · [Examples](#what-it-checks) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md)
 
-```bash
-pip install --upgrade fin-guardrail
+</div>
+
+---
+
+## Why FinGuard?
+
+AI agents can call tools, but an LLM should not be the final authority on whether a financial action is allowed.
+
+FinGuard is a small Python guard layer that checks a proposed operation **in ordinary application code, before the wrapped tool executes**. It applies explicit policy rules to recipients, transaction amounts, spending budgets, request velocity, duplicate request keys, and arithmetic claims.
+
+It is designed to complement your existing agent, payment provider, and authorization system—not replace them.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["AI agent"] -->|"proposes an action"| B["FinGuard policy checks"]
+    B -->|"allowed"| C["Protected tool"]
+    B -->|"rejected"| D["SecurityViolation"]
+    C --> E["Payment / financial API"]
 ```
 
+The model proposes. Your application defines the policy. FinGuard enforces the configured checks before the wrapped function is called.
+
 ## Quickstart
+
+**Install**
+
+```bash
+pip install fin-guardrail
+```
+
+**Protect a tool**
 
 ```python
 from decimal import Decimal
@@ -30,61 +56,109 @@ policy = AgentSecurityPolicy(
     max_single_tx_usd=Decimal("1000.00"),
     max_daily_spend_usd=Decimal("5000.00"),
     max_tx_per_minute=3,
-    approved_recipients=["aws_billing", "stripe_payout"],
+    approved_recipients=("aws_billing", "stripe_payout"),
 )
 
 guard = FinGuard(policy)
 
 @guard.protect
 def send_payment(recipient: str, amount: Decimal):
-    # Call your payment provider here.
+    # Your existing payment-provider call goes here.
     return {"recipient": recipient, "amount": str(amount)}
 
-result = send_payment(
-    "aws_billing",
-    Decimal("250.00"),
-    idempotency_key="invoice-2026-001",
-)
+try:
+    result = send_payment(
+        "aws_billing",
+        Decimal("250.00"),
+        idempotency_key="invoice-2026-001",
+    )
+except SecurityViolation as exc:
+    print(f"Blocked by FinGuard: {exc}")
 ```
 
-A repeated idempotency key is rejected. The reserved keyword `idempotency_key` is consumed by FinGuard and is not passed to the wrapped function.
+A repeated idempotency key is rejected. FinGuard consumes the optional `idempotency_key` keyword; it is not forwarded to the wrapped function.
 
-## Math audit
+## What it checks
+
+| Guardrail | Behavior |
+| --- | --- |
+| Recipient allowlist | Rejects recipients not explicitly approved in policy |
+| Per-transaction limit | Rejects amounts above the configured maximum |
+| Daily spending budget | Reserves budget before the wrapped function runs |
+| Velocity limit | Limits calls within a rolling 60-second window |
+| Idempotency key | Rejects a key that has already been used by this guard instance |
+| Decimal math audit | Compares a claimed amount with an independently supplied expected result |
+
+Amounts are parsed as `Decimal`; zero, negative, NaN, and infinite transaction amounts are rejected.
+
+### Deterministic math audit
+
+Use `verify_math` when your application has an independently calculated expected value:
 
 ```python
+from decimal import Decimal
+
 guard.verify_math(
     expected_result=Decimal("1000") * Decimal("0.20"),
     llm_claimed_amount=Decimal("200.00"),
 )
 ```
 
-The tolerance defaults to `Decimal("0.01")`. Non-finite values and negative tolerances are rejected.
+The expected result must come from trusted application logic. FinGuard compares values; it does not independently derive the expected financial calculation.
 
-## Important operational limits
+## Important limitations
 
-FinGuard 0.2.0 keeps budget, rate-limit, and idempotency state in process memory. State is not shared between workers and is lost when the process restarts. The daily budget rolls over at UTC midnight while the process is running.
+FinGuard **0.2.0 is an in-process guard layer**, not a complete payment-security platform.
 
-For production or multi-process payment systems, use a durable shared store, database-level atomic reservations, and the payment provider's own idempotency facility. FinGuard is an additional guard layer, not a replacement for provider-side controls, authorization, reconciliation, or human approval.
+- Budget, velocity, and idempotency state live in process memory. They are not shared across workers and are lost on restart.
+- The daily budget rolls over at the UTC calendar-day boundary while the process is running.
+- If a wrapped operation raises or times out, its reservation is retained. The external outcome may be unknown; reconcile it before attempting a retry.
+- The library does not provide authentication, authorization, durable audit logs, distributed locking, transaction settlement, or human approval workflows.
+- Keep provider-side idempotency, authorization, limits, reconciliation, and any required human approval enabled.
 
-Budget is reserved before the wrapped function is called. If that function raises or times out, the reservation is intentionally retained because the external payment outcome may be unknown. Reconcile the operation before taking corrective action.
+For multi-process or production payment systems, use durable shared state and database-level atomic reservations. Treat FinGuard as an additional defense layer and review the threat model for your integration.
+
+## Compatibility
+
+- Python 3.9+
+- Pydantic 2+
+- Synchronous and asynchronous decorated functions
 
 ## Development
 
 ```bash
+git clone https://github.com/alekseynaumenko835-cell/fin-guardrail.git
+cd fin-guardrail
 python -m pip install -e ".[test]"
-python -m pytest
+python -m pytest -q
 ```
+
+The GitHub Actions test workflow runs the test suite on Python 3.9–3.13.
 
 ## Roadmap
 
-- [x] Deterministic Decimal math audit.
-- [x] Recipient allowlisting and spend limits.
-- [x] Atomic in-process budget and velocity reservations.
-- [x] Idempotency-key checks and async decorator support.
-- [ ] Durable shared state and distributed atomic reservations.
-- [ ] Native tool-calling integrations.
-- [ ] Human-in-the-loop approval hooks.
+- [x] Decimal-based math audit
+- [x] Recipient allowlisting and transaction limits
+- [x] In-process daily budget and velocity reservations
+- [x] Idempotency-key checks
+- [x] Sync and async decorators
+- [ ] Durable shared state and cross-process atomic reservations
+- [ ] Native integrations for popular AI-agent tool interfaces
+- [ ] Human-in-the-loop approval hooks
+- [ ] Structured audit events and observability
+
+Have an idea or a use case? [Open an issue](https://github.com/alekseynaumenko835-cell/fin-guardrail/issues/new/choose).
+
+## Contributing
+
+Contributions, bug reports, integration ideas, and thoughtful security reviews are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+
+If FinGuard is useful, consider giving the project a ⭐. It helps other developers discover it.
+
+## Security
+
+Please do not report exploitable vulnerabilities in public issues. See [SECURITY.md](SECURITY.md) for responsible disclosure guidance.
 
 ## License
 
-MIT
+FinGuard is released under the [MIT License](LICENSE).
