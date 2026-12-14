@@ -33,7 +33,6 @@ class SQLiteStore:
         os.makedirs(parent, exist_ok=True)
         connection = self._connect()
         try:
-            connection.execute("PRAGMA journal_mode=WAL")
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS namespace_policies (
