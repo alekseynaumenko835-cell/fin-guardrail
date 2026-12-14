@@ -167,3 +167,17 @@ def test_protect_rejects_functions_without_required_policy_parameters():
 
     with pytest.raises(TypeError, match="recipient.*amount"):
         guard.protect(lambda value: value)
+
+
+def test_async_protect_supports_keyword_only_parameters():
+    guard = make_guard()
+
+    @guard.protect
+    async def pay(*, recipient, amount, memo="default"):
+        return recipient, amount, memo
+
+    result = asyncio.run(
+        pay(recipient="vendor", amount="12.50", memo="async invoice")
+    )
+    assert result == ("vendor", Decimal("12.50"), "async invoice")
+    assert guard.daily_spent == Decimal("12.50")
