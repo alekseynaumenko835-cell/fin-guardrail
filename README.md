@@ -1,58 +1,90 @@
-🛡️ fin-guardrail
+# 🛡️ fin-guardrail
 
-Zero-trust security & deterministic math guardrails for financial AI agents.
-Autonomous AI agents are increasingly connected to payment APIs, corporate wallets, invoicing tools, and financial workflows. However, LLMs hallucinate arithmetic, can get stuck in execution loops, and remain vulnerable to Prompt Injection attacks hidden inside external emails or invoices.
-fin-guardrail acts as a deterministic Python firewall between your LLM agent and any function that moves money or approves financial numbers.
+Zero-trust security and deterministic math guardrails for financial AI-agent tools.
 
-⚡ Core Protections
+FinGuard is a Python guard layer placed immediately before a tool that can move money. It applies deterministic recipient, amount, budget, velocity, idempotency, and arithmetic checks independently of an LLM's instructions.
 
-1. Prompt Injection Defense (Recipient Allowlists): Blocks unauthorized transfers even if an attacker tricks the LLM via malicious instructions in an invoice or email.
-2. Deterministic Math Audit (Decimal): Re-verifies LLM-calculated taxes, totals, and splits using exact decimal.Decimal arithmetic—catching floating-point bugs and arithmetic hallucinations before execution.
-3. Hard Spend Caps: Enforces strict per-transaction and daily USD spending limits that the model cannot override.
-4. Loop & Velocity Circuit Breaker: Automatically freezes execution if a malfunctioning or compromised agent attempts rapid-fire transactions.
+## What's new in 0.2.0
 
-🚀 Quickstart
+- Rejects zero, negative, NaN, and infinite transaction amounts.
+- Validates and freezes policy configuration.
+- Reserves daily budget and velocity slots atomically before tool execution.
+- Resets the in-memory daily budget at the UTC calendar-day boundary.
+- Supports optional per-call idempotency keys.
+- Supports both synchronous and asynchronous decorated functions.
+- Adds automated tests for security boundaries and concurrency.
 
-python
+## Install
+
+```bash
+pip install --upgrade fin-guardrail
+```
+
+## Quickstart
+
+```python
 from decimal import Decimal
-from finguard import AgentSecurityPolicy, FinGuard
+from finguard import AgentSecurityPolicy, FinGuard, SecurityViolation
 
-# 1. Define strict security boundaries for your AI agent
 policy = AgentSecurityPolicy(
     max_single_tx_usd=Decimal("1000.00"),
     max_daily_spend_usd=Decimal("5000.00"),
     max_tx_per_minute=3,
-    approved_recipients=["aws_billing", "stripe_payout"]
+    approved_recipients=["aws_billing", "stripe_payout"],
 )
 
 guard = FinGuard(policy)
 
-# 2. Wrap your payment or financial execution tool
 @guard.protect
 def send_payment(recipient: str, amount: Decimal):
-    # Your Stripe, Mercury, Wise, or bank API call
-    print(f"Paid ${amount} to {recipient}")
+    # Call your payment provider here.
+    return {"recipient": recipient, "amount": str(amount)}
 
-# Legitimate call succeeds:
-send_payment("aws_billing", Decimal("250.00"))
+result = send_payment(
+    "aws_billing",
+    Decimal("250.00"),
+    idempotency_key="invoice-2026-001",
+)
+```
 
-# Prompt injection transfer is blocked:
-send_payment("attacker_account", Decimal("500.00"))  # -> Raises SecurityViolation
+A repeated idempotency key is rejected. The reserved keyword `idempotency_key` is consumed by FinGuard and is not passed to the wrapped function.
 
-# LLM math hallucination is caught before approval:
+## Math audit
+
+```python
 guard.verify_math(
     expected_result=Decimal("1000") * Decimal("0.20"),
-    llm_claimed_amount=Decimal("280.00")
-)  # -> Raises MathAuditError
+    llm_claimed_amount=Decimal("200.00"),
+)
+```
 
-🗺️ Roadmap
+The tolerance defaults to `Decimal("0.01")`. Non-finite values and negative tolerances are rejected.
 
-• [x] Deterministic Decimal math audit & policy decorator (@guard.protect)
-• [x] Velocity / loop circuit breaker & recipient allowlisting
-• [ ] PyPI package release (pip install fin-guardrail)
-• [ ] Native tool-calling wrappers for OpenAI, Anthropic Claude, and LangGraph
-• [ ] Human-in-the-loop (HITL) approval hooks for high-value transactions
+## Important operational limits
 
-📄 License
+FinGuard 0.2.0 keeps budget, rate-limit, and idempotency state in process memory. State is not shared between workers and is lost when the process restarts. The daily budget rolls over at UTC midnight while the process is running.
+
+For production or multi-process payment systems, use a durable shared store, database-level atomic reservations, and the payment provider's own idempotency facility. FinGuard is an additional guard layer, not a replacement for provider-side controls, authorization, reconciliation, or human approval.
+
+Budget is reserved before the wrapped function is called. If that function raises or times out, the reservation is intentionally retained because the external payment outcome may be unknown. Reconcile the operation before taking corrective action.
+
+## Development
+
+```bash
+python -m pip install -e ".[test]"
+python -m pytest
+```
+
+## Roadmap
+
+- [x] Deterministic Decimal math audit.
+- [x] Recipient allowlisting and spend limits.
+- [x] Atomic in-process budget and velocity reservations.
+- [x] Idempotency-key checks and async decorator support.
+- [ ] Durable shared state and distributed atomic reservations.
+- [ ] Native tool-calling integrations.
+- [ ] Human-in-the-loop approval hooks.
+
+## License
 
 MIT
