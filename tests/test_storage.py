@@ -316,10 +316,17 @@ def test_prune_history_never_deletes_pending_or_uncertain(tmp_path):
     assert len(guard.list_reservations(status="uncertain")) == 1
 
 
-def test_prune_history_requires_sqlite_and_validates_arguments():
+def test_prune_history_requires_sqlite_and_validates_arguments(tmp_path):
     guard = FinGuard(make_policy(daily="50"))
 
     with pytest.raises(SecurityViolation, match="SQLiteStore"):
         guard.prune_history()
 
-    store = SQLiteStore(":memory:") if False else None
+    persistent = FinGuard(
+        make_policy(daily="50"),
+        store=SQLiteStore(str(tmp_path / "validation.sqlite3")),
+    )
+    with pytest.raises(ValueError, match="positive integer"):
+        persistent.prune_history(older_than_days=0)
+    with pytest.raises(ValueError, match="bool"):
+        persistent.prune_history(dry_run="false")
