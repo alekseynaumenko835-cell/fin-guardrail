@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from functools import wraps
-from typing import Callable, List, Optional, Set, Tuple
+from typing import Callable, Dict, List, Optional, Set, Tuple
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
@@ -53,6 +53,9 @@ class FinGuard:
     Pass SQLiteStore to persist state and coordinate processes on one host.
     """
 
+    _ACTIVE_STATUSES = ("pending", "committed", "uncertain")
+    _RECONCILABLE_STATUSES = ("pending", "uncertain")
+
     def __init__(self, policy: AgentSecurityPolicy,
                  store: Optional[SQLiteStore] = None,
                  namespace: str = "default"):
@@ -63,10 +66,14 @@ class FinGuard:
         self.policy = policy
         self.store = store
         self.namespace = namespace
-        self.daily_spent = Decimal("0")
+        self.daily_spent = (
+            store.daily_spent(namespace) if store is not None else Decimal("0")
+        )
         self.tx_timestamps: List[float] = []
         self._utc_day = datetime.now(timezone.utc).date()
         self._idempotency_keys: Set[str] = set()
+        self._memory_reservations: Dict[int, dict] = {}
+        self._next_reservation_id = 1
         self._lock = threading.RLock()
 
     @staticmethod
@@ -98,7 +105,7 @@ class FinGuard:
         return expected
 
     def _reserve(self, recipient: str, amount,
-                 idempotency_key: Optional[str]) -> Decimal:
+                 idempotency_key: Optional[str]):
         value = self._as_decimal(amount, "amount")
         if value <= 0:
             raise SecurityViolation("amount must be greater than zero")
@@ -115,8 +122,6 @@ class FinGuard:
                 % (value, self.policy.max_single_tx_usd)
             )
 
-        # Commit the reservation before executing the wrapped function. If the
-        # external call fails or times out, keep it: its outcome may be unknown.
         if self.store is not None:
             policy_signature = json.dumps(
                 {
@@ -128,16 +133,17 @@ class FinGuard:
                 sort_keys=True,
                 separators=(",", ":"),
             )
-            self.daily_spent = self.store.reserve(
+            reservation_id, self.daily_spent = self.store.reserve_with_id(
                 self.namespace, value, key,
                 self.policy.max_daily_spend_usd,
                 self.policy.max_tx_per_minute,
                 policy_signature,
             )
-            return value
+            return reservation_id, value
 
         now = time.monotonic()
-        today = datetime.now(timezone.utc).date()
+        utc_now = datetime.now(timezone.utc)
+        today = utc_now.date()
         with self._lock:
             if today != self._utc_day:
                 self._utc_day = today
@@ -151,11 +157,102 @@ class FinGuard:
                                   if now - stamp < 60]
             if len(self.tx_timestamps) >= self.policy.max_tx_per_minute:
                 raise SecurityViolation("Rate limit exceeded")
+            reservation_id = self._next_reservation_id
+            self._next_reservation_id += 1
+            self._memory_reservations[reservation_id] = {
+                "id": reservation_id,
+                "amount": value,
+                "created_at": time.time(),
+                "utc_day": today.isoformat(),
+                "idempotency_key": key,
+                "status": "pending",
+            }
             self.daily_spent += value
             self.tx_timestamps.append(now)
             if key is not None:
                 self._idempotency_keys.add(key)
-        return value
+        return reservation_id, value
+
+    def _set_reservation_status(self, reservation_id, status, allowed_from):
+        if self.store is not None:
+            record = self.store.set_status(
+                self.namespace, reservation_id, status, allowed_from
+            )
+            self.daily_spent = self.store.daily_spent(self.namespace)
+            return record
+
+        with self._lock:
+            record = self._memory_reservations.get(reservation_id)
+            if record is None or record["status"] not in allowed_from:
+                raise SecurityViolation(
+                    "Reservation not found or no longer in a reconcilable state"
+                )
+            old_status = record["status"]
+            record["status"] = status
+            if status == "released":
+                if record["utc_day"] == datetime.now(timezone.utc).date().isoformat():
+                    self.daily_spent -= record["amount"]
+                key = record["idempotency_key"]
+                if key is not None:
+                    self._idempotency_keys.discard(key)
+            return dict(record)
+
+    def _mark_uncertain(self, reservation_id):
+        # Preserve the original tool exception if recording uncertainty itself
+        # fails. The persisted pending state remains a conservative budget hold.
+        try:
+            return self._set_reservation_status(
+                reservation_id, "uncertain", ("pending",)
+            )
+        except Exception:
+            return None
+
+    def _mark_committed(self, reservation_id):
+        try:
+            return self._set_reservation_status(
+                reservation_id, "committed", ("pending",)
+            )
+        except Exception as exc:
+            raise SecurityViolation(
+                "The protected function returned, but reservation %s could not "
+                "be marked committed. Treat the external outcome as successful "
+                "and reconcile this reservation before retrying."
+                % reservation_id
+            ) from exc
+
+    def list_reservations(self, status=None, limit=100):
+        """List recent reservations; pending and uncertain entries need review."""
+        if status is not None and status not in SQLiteStore.VALID_STATUSES:
+            raise ValueError("Invalid reservation status")
+        if self.store is not None:
+            return self.store.list_reservations(self.namespace, status, limit)
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
+            raise ValueError("limit must be an integer between 1 and 1000")
+        with self._lock:
+            records = sorted(
+                self._memory_reservations.values(),
+                key=lambda item: item["id"],
+                reverse=True,
+            )
+            if status is not None:
+                records = [item for item in records if item["status"] == status]
+            return [dict(item) for item in records[:limit]]
+
+    def reconcile(self, reservation_id, outcome):
+        """Resolve a pending/uncertain reservation after checking the provider.
+
+        outcome='succeeded' keeps the budget consumed. outcome='not_executed'
+        releases the budget hold and allows reuse of its idempotency key.
+        """
+        if outcome == "succeeded":
+            target = "committed"
+        elif outcome == "not_executed":
+            target = "released"
+        else:
+            raise ValueError("outcome must be 'succeeded' or 'not_executed'")
+        return self._set_reservation_status(
+            reservation_id, target, self._RECONCILABLE_STATUSES
+        )
 
     def protect(self, func: Callable):
         """Protect a function accepting named recipient and amount parameters.
@@ -176,21 +273,35 @@ class FinGuard:
             bound = signature.bind(*args, **call_kwargs)
             recipient = bound.arguments["recipient"]
             amount = bound.arguments["amount"]
-            value = self._reserve(recipient, amount, idempotency_key)
+            reservation_id, value = self._reserve(
+                recipient, amount, idempotency_key
+            )
             bound.arguments["amount"] = value
-            return bound
+            return bound, reservation_id
 
         if inspect.iscoroutinefunction(func):
             @wraps(func)
             async def async_wrapper(*args, **kwargs):
-                bound = prepare_call(args, kwargs)
-                return await func(*bound.args, **bound.kwargs)
+                bound, reservation_id = prepare_call(args, kwargs)
+                try:
+                    result = await func(*bound.args, **bound.kwargs)
+                except BaseException:
+                    self._mark_uncertain(reservation_id)
+                    raise
+                self._mark_committed(reservation_id)
+                return result
             return async_wrapper
 
         @wraps(func)
         def wrapper(*args, **kwargs):
-            bound = prepare_call(args, kwargs)
-            return func(*bound.args, **bound.kwargs)
+            bound, reservation_id = prepare_call(args, kwargs)
+            try:
+                result = func(*bound.args, **bound.kwargs)
+            except BaseException:
+                self._mark_uncertain(reservation_id)
+                raise
+            self._mark_committed(reservation_id)
+            return result
         return wrapper
 
 
