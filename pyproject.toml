@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fin-guardrail"
-version = "0.1.0"
+version = "0.2.0"
 description = "Zero-trust security & deterministic math guardrails for financial AI agents"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -16,5 +16,12 @@ dependencies = [
     "pydantic>=2.0.0"
 ]
 
+[project.optional-dependencies]
+test = [
+    "pytest>=7.0.0"
+]
+
 [project.urls]
-Homepage = "https://github.com"
+Homepage = "https://github.com/alekseynaumenko835-cell/fin-guardrail"
+Repository = "https://github.com/alekseynaumenko835-cell/fin-guardrail"
+Issues = "https://github.com/alekseynaumenko835-cell/fin-guardrail/issues"
