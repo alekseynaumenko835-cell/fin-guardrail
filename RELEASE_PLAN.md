@@ -12,7 +12,7 @@ Living checklist for the hardening release after 0.3.0.
 | SQLite persistence and recovery | Provider-path audit completed on current branch; failure-boundary tests and recovery docs reviewed | Final API/compatibility sign-off on 0.4.0 candidate |
 | Agent integrations | LangChain and MCP adapters implemented and tested | Final compatibility and boundary sign-off |
 | Audit and operations | Events, CLI, doctor, retention and compaction implemented | Final operator-workflow and backup review |
-| CI and packaging | Workflow `49475506990` (CI #281) passed 12/12 on pre-version-bump head `9e1ef81ef4670c64ab120d2934f680162981aee9`; 190 tests passed, 92% coverage (853 statements, 65 missed). Python 3.9–3.13, compatibility matrix, lint, build and clean wheel install passed. | Verify the actual 0.4.0 candidate with fresh CI; install both final wheel and sdist in clean environments |
+| CI and packaging | Workflow `49475695496` (CI #284) passed 12/12 on 0.4.0 candidate head `acd6bda40112bf4a0a1c8c4e9b14f594bbc5fd1a`; 190 tests passed, 92% coverage (853 statements, 65 missed). Python 3.9–3.13, compatibility matrix, lint, wheel + sdist build, and separate clean-environment installation/import of both artifacts passed. | Inspect archive contents and rerun CI after any candidate changes |
 | Versioning and publication | Draft changelog added; package remains 0.3.0 | Final approval, version bump, artifact verification, tag and publish |
 
 ## 1. Completed on the release-candidate branch
@@ -141,3 +141,5 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 - [x] Provider-path audit sign-off on branch head before this documentation update: inspected `FinGuard._reserve`, sync/async wrappers, `SQLiteStore.reserve_with_id`, `set_status`, and reconciliation. The invariant is: durable reservation + idempotency key before provider call; never auto-retry an unknown outcome; never release a hold without verified non-execution; after provider success, a failed local commit is treated as success requiring reconciliation. Existing tests cover each listed failure boundary.
 
 - [x] Began the `0.4.0` candidate on branch `hardening/0.4.0-core-audit` by setting package metadata to `0.4.0` in commit `2dcd68ebca2c26a55874ef8c23631c62066ffe60`. This commit requires its own fresh CI run; wheel/sdist inspection and clean installation are still outstanding. PR #4 remains Draft and no tag, merge, or PyPI publication has occurred.
+
+- [x] Candidate head `acd6bda40112bf4a0a1c8c4e9b14f594bbc5fd1a` passed workflow `49475695496` (CI #284); **12/12 jobs successful**. The final candidate metadata is `0.4.0`; 190 tests passed, coverage is 92% (853 statements, 65 missed), and Python 3.9–3.13, compatibility matrix, lint, wheel build, sdist build, wheel clean-install/import, and sdist clean-install/import all passed. Both distributions installed as `fin-guardrail 0.4.0` outside the repository. Archive-content inspection remains open.
