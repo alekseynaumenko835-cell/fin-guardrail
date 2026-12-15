@@ -1,10 +1,10 @@
 <div align="center">
 
-# FinGuard
+# FinGuardrail
 
-### Deterministic security guardrails for financial AI agents.
+### Deterministic policy enforcement for financial AI agents.
 
-**Put a policy-enforcing layer between an AI agent and tools that can move money.**
+**FinGuardrail checks financial tool calls before execution—so an AI agent can propose an action, but your application decides whether it is allowed.**
 
 [![PyPI version](https://img.shields.io/pypi/v/fin-guardrail?logo=pypi&logoColor=white)](https://pypi.org/project/fin-guardrail/)
 [![Python versions](https://img.shields.io/pypi/pyversions/fin-guardrail)](https://pypi.org/project/fin-guardrail/)
@@ -12,17 +12,17 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/alekseynaumenko835-cell/fin-guardrail?style=social)](https://github.com/alekseynaumenko835-cell/fin-guardrail/stargazers)
 
-[Documentation](#quickstart) · [Runnable demo](examples/simulated_payment.py) · [Release plan](RELEASE_PLAN.md) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md)
+[Quickstart](#quickstart) · [Runnable demo](examples/simulated_payment.py) · [Release plan](RELEASE_PLAN.md) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md)
 
 </div>
 
 ---
 
-## Why FinGuard?
+## Why FinGuardrail?
 
 AI agents can call tools, but an LLM should not be the final authority on whether a financial action is allowed.
 
-FinGuard is a small Python guard layer that checks a proposed operation **in ordinary application code, before the wrapped tool executes**. It applies explicit policy rules to recipients, transaction amounts, spending budgets, request velocity, duplicate request keys, and arithmetic claims.
+FinGuardrail is a Python guard layer that checks a proposed operation **in ordinary application code, before the wrapped tool executes**. It applies explicit policy rules to recipients, transaction amounts, spending budgets, request velocity, duplicate request keys, and arithmetic claims.
 
 It is designed to complement your existing agent, payment provider, and authorization system—not replace them.
 
@@ -30,13 +30,13 @@ It is designed to complement your existing agent, payment provider, and authoriz
 
 ```mermaid
 flowchart LR
-    A["AI agent"] -->|"proposes an action"| B["FinGuard policy checks"]
+    A["AI agent"] -->|"proposes an action"| B["FinGuardrail policy checks"]
     B -->|"allowed"| C["Protected tool"]
     B -->|"rejected"| D["SecurityViolation"]
     C --> E["Payment / financial API"]
 ```
 
-The model proposes. Your application defines the policy. FinGuard enforces the configured checks before the wrapped function is called.
+The model proposes. Your application defines the policy. FinGuardrail enforces the configured checks before the wrapped function is called.
 
 ## Quickstart
 
@@ -109,7 +109,7 @@ The demo uses a temporary SQLite database, so it can be run repeatedly without l
 
 ## Command-line operations
 
-After installing FinGuard, use the `finguard` command to inspect a local SQLite ledger and reconcile reservations:
+After installing the package, use the `finguard` command to inspect a local SQLite ledger and reconcile reservations:
 
 ```bash
 finguard reservations --db ./var/finguard.sqlite3 --namespace payments --status uncertain
@@ -366,7 +366,7 @@ This runs SQLite `VACUUM`. It may temporarily block other processes using the sa
 
 ## Audit events and decision history
 
-FinGuard exposes a small structured event journal for reviewing policy decisions and reservation transitions:
+The library exposes a structured event journal for reviewing policy decisions and reservation transitions:
 
 ```python
 # Newest events for this FinGuard namespace.
@@ -408,7 +408,7 @@ FinGuard is a guardrail library, not a complete payment-security platform.
 - The library does not provide authentication, identity verification, provider-side authorization, multi-host distributed locking, transaction settlement, or human approval workflows.
 - Keep provider-side idempotency, authorization, limits, reconciliation, and any required human approval enabled.
 
-Treat FinGuard as an additional defense layer. Review your threat model and retain provider-side controls, reconciliation, and any required human approval. SQLite is for one host; multi-host deployments need another shared-state backend.
+Treat FinGuardrail as an additional defense layer. Review your threat model and retain provider-side controls, reconciliation, and any required human approval. SQLite is for one host; multi-host deployments need another shared-state backend.
 
 ## Compatibility
 
@@ -452,7 +452,7 @@ Have an idea or a use case? [Open an issue](https://github.com/alekseynaumenko83
 
 Contributions, bug reports, integration ideas, and thoughtful security reviews are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
-If FinGuard is useful, consider giving the project a ⭐. It helps other developers discover it.
+If FinGuardrail is useful, consider giving the project a ⭐. It helps other developers discover it.
 
 ## Security
 
@@ -460,4 +460,4 @@ Please do not report exploitable vulnerabilities in public issues. See [SECURITY
 
 ## License
 
-FinGuard is released under the [MIT License](LICENSE).
+FinGuardrail is released under the [MIT License](LICENSE).
