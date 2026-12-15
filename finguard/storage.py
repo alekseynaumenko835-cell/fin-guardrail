@@ -82,6 +82,28 @@ class SQLiteStore:
             # Serialize first-time schema creation and legacy migrations across
             # processes opening the same database concurrently.
             connection.execute("BEGIN IMMEDIATE")
+            # A brand-new empty database may be initialized, and a complete
+            # supported legacy schema may be migrated. Never reconstruct
+            # missing FinGuard tables in an existing database: doing so could
+            # silently discard reservations or idempotency history after
+            # accidental deletion or an incomplete restore.
+            existing_tables = {
+                row[0] for row in connection.execute(
+                    "SELECT name FROM sqlite_master "
+                    "WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+                ).fetchall()
+            }
+            required_tables = {
+                "namespace_policies", "reservations",
+                "idempotency_keys", "audit_events",
+            }
+            if existing_tables and not required_tables.issubset(existing_tables):
+                missing_tables = sorted(required_tables - existing_tables)
+                raise ValueError(
+                    "Unsupported SQLite schema: existing database is missing "
+                    "required FinGuard tables: %s" % ", ".join(missing_tables)
+                )
+
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS namespace_policies (
