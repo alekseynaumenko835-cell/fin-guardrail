@@ -467,3 +467,19 @@ def test_math_audit_error_has_stable_code():
     with pytest.raises(MathAuditError) as caught:
         guard.verify_math(Decimal("10"), Decimal("11"))
     assert caught.value.code == "math_audit_failed"
+
+
+
+@pytest.mark.parametrize(
+    "signature",
+    [
+        "def pay(recipient, amount, idempotency_key):",
+        "def pay(recipient, amount, idempotency_key=None):",
+    ],
+)
+def test_protect_rejects_functions_that_claim_reserved_idempotency_key(signature):
+    guard = make_guard()
+    namespace = {}
+    exec(signature + "\n    return 'ok'", namespace)
+    with pytest.raises(ValueError, match="reserved field 'idempotency_key'"):
+        guard.protect(namespace["pay"])
