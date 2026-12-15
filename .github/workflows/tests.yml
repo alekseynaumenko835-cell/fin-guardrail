@@ -66,6 +66,22 @@ jobs:
               assert any(path.endswith("/" + name) for path in sdist_names), (
                   f"Source distribution is missing {name}"
               )
+
+          assert not any(name.startswith("finguard/") for name in wheel_names), (
+              "Wheel unexpectedly contains the legacy finguard package"
+          )
+          assert not any("/finguard/" in name for name in sdist_names), (
+              "Source distribution unexpectedly contains the legacy finguard package"
+          )
+          entry_points = next(
+              (name for name in wheel_names if name.endswith(".dist-info/entry_points.txt")),
+              None,
+          )
+          assert entry_points is not None, "Wheel is missing console entry points"
+          with zipfile.ZipFile(wheel_path) as wheel:
+              scripts = wheel.read(entry_points).decode("utf-8")
+          assert "fin-guardrail =" in scripts, "New fin-guardrail command is missing"
+          assert "finguard =" not in scripts, "Legacy finguard command must not be shipped"
           assert any(path.endswith("/README.md") for path in sdist_names), (
               "Source distribution is missing README.md"
           )
