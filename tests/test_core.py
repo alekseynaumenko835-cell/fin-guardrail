@@ -761,3 +761,77 @@ def test_sqlite_restart_preserves_uncertain_provider_outcome_and_key(tmp_path):
 def test_finguard_rejects_non_policy_constructor_input():
     with pytest.raises(TypeError, match="AgentSecurityPolicy"):
         FinGuard({"approved_recipients": ["vendor"]})
+
+
+def test_provider_idempotency_key_recovery_after_verified_non_execution(tmp_path):
+    """A retry is allowed only after an operator confirms no provider execution."""
+    database = tmp_path / "provider-not-executed.sqlite3"
+    policy = AgentSecurityPolicy(
+        max_single_tx_usd=Decimal("100"),
+        max_daily_spend_usd=Decimal("150"),
+        max_tx_per_minute=100,
+        approved_recipients=("vendor",),
+    )
+    provider_operations = {}
+    provider_attempts = []
+
+    def provider_charge(recipient, amount, idempotency_key):
+        provider_attempts.append(idempotency_key)
+        if idempotency_key in provider_operations:
+            return provider_operations[idempotency_key]
+        result = {
+            "provider_reference": "provider-op-001",
+            "recipient": recipient,
+            "amount": str(amount),
+        }
+        provider_operations[idempotency_key] = result
+        return result
+
+    first_guard = FinGuard(
+        policy,
+        store=SQLiteStore(database),
+        namespace="provider-retry",
+    )
+
+    @first_guard.protect
+    def first_attempt(recipient, amount):
+        # The provider has not executed this request; the client still sees
+        # an unknown outcome and must not infer that from the timeout.
+        raise TimeoutError("connection ended before provider execution")
+
+    with pytest.raises(TimeoutError):
+        first_attempt(
+            "vendor", Decimal("20"), idempotency_key="provider-retry-key"
+        )
+
+    reservation = first_guard.list_reservations(status="uncertain")[0]
+    restarted_guard = FinGuard(
+        policy,
+        store=SQLiteStore(database),
+        namespace="provider-retry",
+    )
+
+    @restarted_guard.protect
+    def retry(recipient, amount):
+        return provider_charge(
+            recipient, amount, get_current_idempotency_key()
+        )
+
+    # A blind retry is rejected before the provider can be contacted.
+    with pytest.raises(SecurityViolation) as blocked:
+        retry("vendor", Decimal("20"), idempotency_key="provider-retry-key")
+    assert blocked.value.code == "duplicate_idempotency_key"
+    assert provider_attempts == []
+
+    # Only an authoritative provider lookup/operator check may release the hold.
+    restarted_guard.reconcile(
+        reservation["id"], outcome="not_executed"
+    )
+    result = retry(
+        "vendor", Decimal("20"), idempotency_key="provider-retry-key"
+    )
+
+    assert result["provider_reference"] == "provider-op-001"
+    assert provider_attempts == ["provider-retry-key"]
+    assert restarted_guard.list_reservations()[0]["status"] == "committed"
+    assert restarted_guard.daily_spent == Decimal("20")
