@@ -320,8 +320,12 @@ class SQLiteStore:
                 """,
                 (
                     namespace, time.time(), status,
-                    "operator_reconciliation" if status in ("released", "committed")
-                    and previous[0] in ("pending", "uncertain") else None,
+                    (
+                        "wrapped_call_raised" if status == "uncertain"
+                        else "wrapped_call_returned" if status == "committed"
+                        and previous[0] == "pending"
+                        else "operator_reconciliation"
+                    ),
                     reservation_id,
                 ),
             )
