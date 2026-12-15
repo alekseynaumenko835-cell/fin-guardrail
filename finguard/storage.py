@@ -28,6 +28,11 @@ class SQLiteStore:
     """
 
     VALID_STATUSES = ("pending", "committed", "uncertain", "released")
+    ALLOWED_TRANSITIONS = {
+        "committed": ("pending", "uncertain"),
+        "uncertain": ("pending",),
+        "released": ("pending", "uncertain"),
+    }
 
     def __init__(self, path, timeout=10.0):
         if not isinstance(path, (str, os.PathLike)) or not str(path).strip():
@@ -296,16 +301,18 @@ class SQLiteStore:
             namespace, amount, idempotency_key, max_daily_spend,
             max_tx_per_minute, policy_signature,
         )
-        self.set_status(namespace, reservation_id, "committed", ("pending",))
+        self.set_status(namespace, reservation_id, "committed")
         return daily_spent
 
-    def set_status(self, namespace, reservation_id, status, allowed_from):
-        """Atomically transition a reservation from one of allowed_from states."""
-        if status not in self.VALID_STATUSES:
-            raise ValueError("Invalid reservation status")
-        allowed_from = tuple(allowed_from)
-        if not allowed_from:
-            raise ValueError("allowed_from must not be empty")
+    def set_status(self, namespace, reservation_id, status):
+        """Atomically apply a permitted reservation state transition.
+
+        Callers cannot supply the source states: the transition graph is an
+        invariant owned by the storage layer.
+        """
+        if status not in self.ALLOWED_TRANSITIONS:
+            raise ValueError("Invalid reservation transition target")
+        allowed_from = self.ALLOWED_TRANSITIONS[status]
         placeholders = ",".join("?" for _ in allowed_from)
         connection = self._connect()
         try:
