@@ -189,6 +189,32 @@ print(result["file_bytes_before"], result["file_bytes_after"])
 
 This runs SQLite `VACUUM`. It may temporarily block other processes using the same database file and waits up to the configured SQLite timeout. Do not run it on every request; schedule it after meaningful history pruning and preferably during low traffic. Compaction preserves active reservations, namespace policies, and idempotency-key tombstones. It does not remove permanent idempotency tombstones, so that ledger can continue growing slowly.
 
+## Audit events and decision history
+
+FinGuard exposes a small structured event journal for reviewing policy decisions and reservation transitions:
+
+```python
+# Newest events for this FinGuard namespace.
+for event in guard.list_events(limit=100):
+    print(event)
+
+# Filter blocked decisions.
+blocked = guard.list_events(event_type="decision.blocked", outcome="blocked")
+```
+
+Events include a timestamp, event type, outcome, a stable reason code where available, and an optional reservation ID. The journal records successful reservation creation, blocked policy decisions, and reservation status changes. It does not record raw recipient names, amounts, idempotency keys, function arguments, or provider responses.
+
+With `SQLiteStore`, events persist in the same database and are isolated by namespace. Without SQLite, they remain in process memory and are lost when the process exits. A blocked-decision event is best-effort: if the audit database itself is unavailable, the original policy exception is preserved rather than replaced by a logging error.
+
+Audit events are retained until explicitly pruned. Preview eligible events older than 365 days, then delete only after review:
+
+```python
+preview = guard.prune_events(older_than_days=365)
+result = guard.prune_events(older_than_days=365, dry_run=False)
+```
+
+Event retention is separate from reservation-history retention. Pruning events does not alter reservations, budget totals, or idempotency-key tombstones. The journal is an operational audit aid, not a tamper-proof or cryptographically signed compliance log; anyone with write access to the SQLite file can alter it.
+
 ## Important limitations
 
 FinGuard is a guardrail library, not a complete payment-security platform.
@@ -237,7 +263,7 @@ The GitHub Actions test workflow runs the test suite on Python 3.9–3.13.
 - [x] Optional SQLite persistence and same-host cross-process atomic reservations
 - [ ] Native integrations for popular AI-agent tool interfaces
 - [ ] Human-in-the-loop approval hooks
-- [ ] Structured audit events and observability
+- [x] Structured audit events, decision reason codes, and explicit event retention
 
 Have an idea or a use case? [Open an issue](https://github.com/alekseynaumenko835-cell/fin-guardrail/issues/new/choose).
 
