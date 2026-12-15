@@ -21,7 +21,7 @@ These changes are in PR #4, not in the published 0.3.0 package.
 
 - [x] Deterministic recipient, amount, transaction-count, velocity and daily-budget policy checks.
 - [x] Decimal-based arithmetic checks and stable machine-readable security error codes.
-- [x] Sync/async protected calls with signature/default handling.
+- [x] Sync/async protected calls with signature/default handling and explicit callable/signature validation.
 - [x] Reject lazy generator and async-generator execution paths that could escape reservation accounting.
 - [x] Reservation lifecycle: `pending`, `committed`, `uncertain`, `released`.
 - [x] Conservative handling of exceptions, timeouts, cancellation and process crashes.
@@ -44,7 +44,7 @@ These changes are in PR #4, not in the published 0.3.0 package.
 - [x] Latest candidate test matrix: all five supported Python versions passed; coverage and clean wheel/sdist build/install passed.
 - [x] Concurrent legacy-migration startup, partial-schema rollback, and invalid/NULL reservation-state checks are included in the candidate suite.
 - [x] Earlier recovery-test workflow: `49457369146`, head `ef2577e8e89e4bec480b251490a98344bb41f885`; all 8 jobs successful.
-- [ ] Re-run the complete workflow after remaining code or documentation changes.
+- [ ] Re-run the complete workflow after remaining code or documentation changes. New provider-recovery tests and callable-signature validation commits are not yet CI-verified.
 - [ ] Review final diff for API, compatibility, security and documentation regressions.
 
 Passing CI is evidence that the checked suite passes; it is not proof of production security or external-provider correctness.
@@ -63,7 +63,7 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 
 ### P0 — Release quality and compatibility
 
-- [ ] Review public API/error-code stability, Python 3.9+ support and optional dependency behavior.
+- [ ] Complete review of public API/error-code stability, Python 3.9+ support and optional dependency behavior. Initial review confirms sync/async wrappers, positional/keyword-only/default binding, context-local idempotency keys and adapter schema checks; invalid/non-inspectable callables now fail early with clear TypeErrors.
 - [ ] Run the complete suite and inspect coverage on the final candidate.
 - [ ] Review CLI behavior, read-only doctor, migration compatibility and backup/recovery guidance.
 - [ ] Align README, SECURITY.md, examples and package metadata with actual capabilities.
