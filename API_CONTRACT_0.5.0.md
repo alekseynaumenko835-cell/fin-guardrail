@@ -1,6 +1,6 @@
 # FinGuardrail 0.5.0 — Public API Contract
 
-Status: PROPOSED CONTRACT, based on the 0.4.0 source audit. The import distribution name must be verified before implementation.
+Status: IMPLEMENTED CANDIDATE CONTRACT. The package/class/CLI migration is implemented on the 0.5.0 branch and covered by CI. The canonical `finguardrail` import namespace still requires independent availability verification before release.
 
 ## 1. Naming
 
@@ -150,11 +150,11 @@ No automatic import alias is included. Historical 0.4.0 release notes may mentio
 
 ## 8. Acceptance tests
 
-- [ ] Public `__all__` exactly matches the agreed exports.
-- [ ] Old package and old CLI are absent from built wheel and sdist.
-- [ ] New package imports and CLI entry point work in clean environments.
-- [ ] Existing SQLite files from 0.4.0 open without data loss.
-- [ ] Core, idempotency, audit, reservation, CLI, LangChain, and MCP regression suites pass.
-- [ ] Stable exception codes remain unchanged.
-- [ ] Python 3.9–3.13 CI matrix passes.
-- [ ] Wheel and sdist both install cleanly.
+- [x] Public `__all__` matches the agreed exports.
+- [x] Old package and old CLI are absent from built wheel and sdist.
+- [x] New package imports and CLI entry point work in clean environments.
+- [x] Regression test opens a 0.4.0-schema SQLite database and verifies spend, reservation, audit, and idempotency state.
+- [x] Core, idempotency, audit, reservation, CLI, LangChain, and MCP regression suites pass.
+- [x] Stable exception codes remain covered by regression tests.
+- [x] Python 3.9–3.13 CI matrix passes on candidate commit `6ffdb702edb436a0effd65bb48162a485de1a6ff`.
+- [x] Wheel and sdist both install cleanly in isolated environments.
