@@ -166,7 +166,7 @@ class SQLiteStore:
                          AND NEW.status IN ('committed', 'uncertain', 'released'))
                         OR
                         (OLD.status = 'uncertain'
-                         AND NEW.status IN ('pending', 'committed', 'released'))
+                         AND NEW.status IN ('committed', 'released'))
                     )
                   )
                 BEGIN
