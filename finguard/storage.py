@@ -254,8 +254,6 @@ class SQLiteStore:
             )
             connection.commit()
             return reservation_id, spent + value
-        except sqlite3.IntegrityError as exc:
-            raise SecurityViolation("Duplicate idempotency_key") from exc
         finally:
             if connection.in_transaction:
                 connection.rollback()
