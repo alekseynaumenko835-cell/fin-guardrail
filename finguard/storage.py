@@ -140,6 +140,40 @@ class SQLiteStore:
                 ON reservations(namespace, status, id)
                 """
             )
+
+            # Enforce the reservation lifecycle in SQLite as well as in Python.
+            # A caller with a SQL connection must not be able to rewrite a
+            # terminal reservation or invent an unknown status.
+            connection.execute(
+                """
+                CREATE TRIGGER IF NOT EXISTS trg_reservations_valid_status_insert
+                BEFORE INSERT ON reservations
+                WHEN NEW.status NOT IN ('pending', 'committed', 'uncertain', 'released')
+                BEGIN
+                    SELECT RAISE(ABORT, 'invalid reservation status');
+                END
+                """
+            )
+            connection.execute(
+                """
+                CREATE TRIGGER IF NOT EXISTS trg_reservations_valid_status_update
+                BEFORE UPDATE OF status ON reservations
+                WHEN NEW.status NOT IN ('pending', 'committed', 'uncertain', 'released')
+                  OR (
+                    NEW.status != OLD.status
+                    AND NOT (
+                        (OLD.status = 'pending'
+                         AND NEW.status IN ('committed', 'uncertain', 'released'))
+                        OR
+                        (OLD.status = 'uncertain'
+                         AND NEW.status IN ('pending', 'committed', 'released'))
+                    )
+                  )
+                BEGIN
+                    SELECT RAISE(ABORT, 'invalid reservation status transition');
+                END
+                """
+            )
             # Migrate active historical keys into a compact permanent ledger.
             # This prevents a pruned reservation row from making a key reusable.
             legacy_keys = connection.execute(
