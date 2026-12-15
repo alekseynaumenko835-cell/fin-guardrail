@@ -2,11 +2,11 @@ from decimal import Decimal
 
 import pytest
 
-from finguard import AgentSecurityPolicy, FinGuard
+from finguardrail import AgentSecurityPolicy, FinGuardrail
 
 
 def make_guard():
-    return FinGuard(
+    return FinGuardrail(
         AgentSecurityPolicy(
             max_single_tx_usd=Decimal("100"),
             max_daily_spend_usd=Decimal("150"),
