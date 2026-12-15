@@ -8,14 +8,21 @@ from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from finguard import AgentSecurityPolicy, FinGuard, SecurityViolation, SQLiteStore
+from finguard import (
+    AgentSecurityPolicy,
+    FinGuard,
+    SecurityViolation,
+    SQLiteStore,
+    get_current_idempotency_key,
+)
 
 
 def main():
     provider_calls = []
 
     def simulated_provider_payment(recipient, amount):
-        provider_calls.append((recipient, amount))
+        provider_key = get_current_idempotency_key()
+        provider_calls.append((recipient, amount, provider_key))
         return {
             "status": "accepted",
             "recipient": recipient,
@@ -42,6 +49,10 @@ def main():
             idempotency_key="invoice-demo-001",
         )
         print("   provider result:", result)
+        print(
+            "   provider idempotency key:",
+            provider_calls[-1][2],
+        )
 
         scenarios = [
             (
