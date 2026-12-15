@@ -23,13 +23,13 @@ finguard = "finguard.cli:main"
 test = [
     "pytest>=7.0.0",
     "langchain-core>=0.3.0,<2.0.0",
-    "mcp>=2.0,<3; python_version >= '3.11'"
+    "mcp>=2.3.0,<3.0.0; python_version >= '3.11'"
 ]
 langchain = [
     "langchain-core>=0.3.0,<2.0.0"
 ]
 mcp = [
-    "mcp>=2.0,<3; python_version >= '3.11'"
+    "mcp>=2.3.0,<3.0.0; python_version >= '3.11'"
 ]
 
 [project.urls]
