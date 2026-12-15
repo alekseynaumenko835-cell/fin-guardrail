@@ -34,6 +34,9 @@ class SQLiteStore:
         os.makedirs(parent, exist_ok=True)
         connection = self._connect()
         try:
+            # Serialize first-time schema creation and legacy migrations across
+            # processes opening the same database concurrently.
+            connection.execute("BEGIN IMMEDIATE")
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS namespace_policies (
@@ -142,7 +145,10 @@ class SQLiteStore:
                     """,
                     (key_namespace, key_hash, reservation_id, created_at),
                 )
+            connection.commit()
         finally:
+            if connection.in_transaction:
+                connection.rollback()
             connection.close()
 
     def _connect(self):
@@ -166,14 +172,16 @@ class SQLiteStore:
     def reserve_with_id(self, namespace, amount, idempotency_key,
                         max_daily_spend, max_tx_per_minute, policy_signature):
         """Create a pending reservation atomically and return (id, daily_spent)."""
-        now = time.time()
-        utc_day = datetime.now(timezone.utc).date().isoformat()
         value = Decimal(amount)
         daily_limit = Decimal(max_daily_spend)
 
         connection = self._connect()
         try:
             connection.execute("BEGIN IMMEDIATE")
+            # Timestamp after acquiring the write lock so lock waits cannot
+            # make the rate-window or UTC-day decision use stale time.
+            now = time.time()
+            utc_day = datetime.now(timezone.utc).date().isoformat()
 
             configured = connection.execute(
                 "SELECT policy_signature FROM namespace_policies WHERE namespace = ?",
