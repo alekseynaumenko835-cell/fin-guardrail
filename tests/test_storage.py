@@ -1138,6 +1138,8 @@ def test_sqlite_status_triggers_are_created_on_legacy_migration_and_reopen(tmp_p
 
 
 def test_sqlite_triggers_allow_only_the_documented_transition_graph(tmp_path):
+    import sqlite3
+
     path = str(tmp_path / "sql-transition-graph.sqlite3")
     store = SQLiteStore(path)
     reservation_ids = []
