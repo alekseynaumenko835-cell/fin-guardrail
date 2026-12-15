@@ -1487,3 +1487,45 @@ def test_sqlite_store_rejects_partial_schemas_transactionally(
     }
     connection.close()
     assert tables == {table}
+
+
+def test_sqlite_online_backup_preserves_reservations_and_idempotency_tombstones(
+    tmp_path,
+):
+    import sqlite3
+
+    source_path = tmp_path / "source.sqlite3"
+    backup_path = tmp_path / "backup.sqlite3"
+    store = SQLiteStore(source_path)
+
+    committed_id, _ = store.reserve_with_id(
+        "backup", "5", "committed-key", "100", 10, "policy-v1"
+    )
+    store.set_status("backup", committed_id, "committed")
+    pending_id, _ = store.reserve_with_id(
+        "backup", "7", "pending-key", "100", 10, "policy-v1"
+    )
+
+    source = sqlite3.connect(source_path)
+    destination = sqlite3.connect(backup_path)
+    try:
+        source.backup(destination)
+        assert destination.execute(
+            "PRAGMA integrity_check"
+        ).fetchone()[0] == "ok"
+    finally:
+        destination.close()
+        source.close()
+
+    restored = SQLiteStore(backup_path)
+    records = restored.list_reservations("backup")
+    assert {record["id"]: record["status"] for record in records} == {
+        committed_id: "committed",
+        pending_id: "pending",
+    }
+    assert restored.daily_spent("backup") == Decimal("12")
+
+    with pytest.raises(SecurityViolation, match="Duplicate idempotency_key"):
+        restored.reserve_with_id(
+            "backup", "1", "committed-key", "100", 10, "policy-v1"
+        )
