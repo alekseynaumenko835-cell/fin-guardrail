@@ -619,3 +619,70 @@ os._exit(23)
     assert records[0]["amount"] == Decimal("17.25")
     assert records[0]["idempotency_key"] == "crashed-payment"
     assert recovered.daily_spent == Decimal("17.25")
+
+
+
+def test_legacy_sqlite_migration_is_repeatable_and_preserves_key_tombstones(tmp_path):
+    import sqlite3
+    import time
+    from datetime import datetime, timezone
+
+    path = str(tmp_path / "repeat-migration.sqlite3")
+    connection = sqlite3.connect(path)
+    connection.execute(
+        """
+        CREATE TABLE reservations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            namespace TEXT NOT NULL,
+            amount TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            utc_day TEXT NOT NULL,
+            idempotency_key TEXT
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE UNIQUE INDEX idx_reservations_namespace_key
+        ON reservations(namespace, idempotency_key)
+        WHERE idempotency_key IS NOT NULL
+        """
+    )
+    connection.execute(
+        """
+        INSERT INTO reservations(namespace, amount, created_at, utc_day, idempotency_key)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        ("legacy-repeat", "9.25", time.time(),
+         datetime.now(timezone.utc).date().isoformat(), "legacy-repeat-key"),
+    )
+    connection.commit()
+    connection.close()
+
+    # First open performs the legacy schema migration.
+    SQLiteStore(path)
+    # Reopening must be safe and must not duplicate or lose the migrated key.
+    SQLiteStore(path)
+
+    connection = sqlite3.connect(path)
+    columns = {
+        row[1] for row in connection.execute("PRAGMA table_info(reservations)")
+    }
+    tombstones = connection.execute(
+        "SELECT COUNT(*) FROM idempotency_keys WHERE namespace = ?",
+        ("legacy-repeat",),
+    ).fetchone()[0]
+    migrated = connection.execute(
+        "SELECT status FROM reservations WHERE namespace = ?",
+        ("legacy-repeat",),
+    ).fetchall()
+    old_index = connection.execute(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' "
+        "AND name = 'idx_reservations_namespace_key'"
+    ).fetchone()[0]
+    connection.close()
+
+    assert "status" in columns
+    assert tombstones == 1
+    assert migrated == [("committed",)]
+    assert old_index == 0
