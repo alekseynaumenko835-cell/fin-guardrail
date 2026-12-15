@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 
-from finguard import AgentSecurityPolicy, FinGuard, SQLiteStore, SecurityViolation
+from finguard import AgentSecurityPolicy, FinGuard, SecurityViolation, SQLiteStore
 
 
 def make_policy(daily="100", per_minute=100):
@@ -69,7 +69,9 @@ def test_sqlite_state_survives_guard_recreation(tmp_path):
     def pay(recipient, amount):
         return amount
 
-    assert pay("vendor", Decimal("12.50"), idempotency_key="invoice-1") == Decimal("12.50")
+    assert pay(
+        "vendor", Decimal("12.50"), idempotency_key="invoice-1"
+    ) == Decimal("12.50")
 
     second = FinGuard(make_policy(), store=SQLiteStore(path))
     
@@ -310,8 +312,8 @@ def test_sqlite_pending_reservation_survives_process_loss(tmp_path):
 
 def test_sqlite_migrates_legacy_reservations_as_committed(tmp_path):
     import sqlite3
-    from datetime import datetime, timezone
     import time
+    from datetime import datetime, timezone
 
     path = str(tmp_path / "legacy.sqlite3")
     connection = sqlite3.connect(path)
@@ -336,7 +338,8 @@ def test_sqlite_migrates_legacy_reservations_as_committed(tmp_path):
     )
     connection.execute(
         """
-        INSERT INTO reservations(namespace, amount, created_at, utc_day, idempotency_key)
+        INSERT INTO reservations
+            (namespace, amount, created_at, utc_day, idempotency_key)
         VALUES (?, ?, ?, ?, ?)
         """,
         ("legacy", "7.50", time.time(),
@@ -769,7 +772,9 @@ def test_sqlite_commit_write_failure_keeps_reservation_and_blocks_retry(tmp_path
         calls.append("provider-success")
         return "provider-success"
 
-    with pytest.raises(SecurityViolation, match="Treat the external outcome as successful"):
+    with pytest.raises(
+        SecurityViolation, match="Treat the external outcome as successful"
+    ):
         pay("vendor", Decimal("12.50"), idempotency_key="commit-failure-key")
 
     assert calls == ["provider-success"]
