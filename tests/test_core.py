@@ -470,16 +470,22 @@ def test_math_audit_error_has_stable_code():
 
 
 
-@pytest.mark.parametrize(
-    "signature",
-    [
-        "def pay(recipient, amount, idempotency_key):",
-        "def pay(recipient, amount, idempotency_key=None):",
-    ],
-)
-def test_protect_rejects_functions_that_claim_reserved_idempotency_key(signature):
+
+def test_protect_rejects_required_reserved_idempotency_key():
     guard = make_guard()
-    namespace = {}
-    exec(signature + "\n    return 'ok'", namespace)
+
+    def pay(recipient, amount, idempotency_key):
+        return "ok"
+
     with pytest.raises(ValueError, match="reserved field 'idempotency_key'"):
-        guard.protect(namespace["pay"])
+        guard.protect(pay)
+
+
+def test_protect_rejects_optional_reserved_idempotency_key():
+    guard = make_guard()
+
+    def pay(recipient, amount, idempotency_key=None):
+        return "ok"
+
+    with pytest.raises(ValueError, match="reserved field 'idempotency_key'"):
+        guard.protect(pay)
