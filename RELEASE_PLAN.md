@@ -12,7 +12,7 @@ Living checklist for the hardening release after 0.3.0.
 | SQLite persistence and recovery | Implemented; crash/provider recovery tests exist | Finish full provider-path audit |
 | Agent integrations | LangChain and MCP adapters implemented and tested | Final compatibility and boundary sign-off |
 | Audit and operations | Events, CLI, doctor, retention and compaction implemented | Final operator-workflow and backup review |
-| CI and packaging | Latest workflow `49474021849` (CI #273) passed 12/12 on PR head `3200a9f73b7dd25bebe964e128de408f55b9bb05`; coverage: 189 passed, 92% (846 statements, 65 missed); Python 3.9–3.13, pinned LangChain/MCP compatibility matrix, lint, wheel + sdist build, and clean wheel install passed. | Re-run CI after any further candidate changes; final 0.4.0 artifact verification remains open |
+| CI and packaging | Latest workflow `49474388250` (CI #275) passed 12/12 on PR head `dc1b724192ef2e0e48bb22c12b4d2ec66c44b8c8`; Python 3.9–3.13, pinned LangChain/MCP compatibility matrix, lint, coverage, wheel + sdist build, and clean wheel install passed. | Re-run CI after any further candidate changes; final 0.4.0 artifact verification remains open |
 | Versioning and publication | Draft changelog added; package remains 0.3.0 | Final approval, version bump, artifact verification, tag and publish |
 
 ## 1. Completed on the release-candidate branch
@@ -123,3 +123,6 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 - [x] Documentation head `430da98ca1427cac54ed20a4a088b761b63861bd` passed workflow `49473844248` (CI #272); **12/12 jobs successful**. Coverage confirms **189 passed, 92% total coverage** (846 statements, 65 missed). Python 3.9–3.13, lint, clean wheel build/install, and the pinned LangChain/MCP compatibility matrix passed.
 
 - [x] Candidate head `3200a9f73b7dd25bebe964e128de408f55b9bb05` passed workflow `49474021849` (CI #273); **12/12 jobs successful**. Coverage: **189 passed, 92%** (846 statements, 65 missed). Python 3.9–3.13, lint, pinned LangChain/MCP compatibility matrix, wheel and source-distribution build, and clean wheel installation/import passed. This remains a 0.3.0-versioned release-candidate branch; final 0.4.0 artifacts have not yet been built.
+
+
+- [x] Candidate head `dc1b724192ef2e0e48bb22c12b4d2ec66c44b8c8` passed workflow `49474388250` (CI #275); **12/12 jobs successful**. Python 3.9–3.13, lint, coverage, pinned LangChain/MCP compatibility matrix, wheel and source-distribution build, and clean wheel installation/import passed. This run includes the documented eight-process SQLite same-key concurrency test; it confirms same-host serialization only and does not imply multi-host SQLite support.
