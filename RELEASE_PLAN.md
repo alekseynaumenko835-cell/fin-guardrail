@@ -12,7 +12,7 @@ Living checklist for the hardening release after 0.3.0.
 | SQLite persistence and recovery | Implemented; crash/provider recovery tests exist | Finish full provider-path audit |
 | Agent integrations | LangChain and MCP adapters implemented and tested | Final compatibility and boundary sign-off |
 | Audit and operations | Events, CLI, doctor, retention and compaction implemented | Final operator-workflow and backup review |
-| CI and packaging | Workflow `49468862672` passed 12/12 on code head `bd1339a31531631e624c9d41b80238c7ef98ffd6`; 183 tests passed, 92% coverage; initial four adapter combinations passed | Run the expanded matrix including MCP SDK 2.3.0 and re-run CI on the final candidate |
+| CI and packaging | Workflow `49471920762` passed 12/12 on head `8d11ff8b2804642a0d6a82511873b87cde2da94a`; coverage job: 186 passed, 92% total coverage; Python 3.9–3.13 and pinned LangChain/MCP compatibility matrix passed; lint and clean wheel build/install passed | Re-run CI after any further candidate changes; final-candidate verification remains open |
 | Versioning and publication | Draft changelog added; package remains 0.3.0 | Final approval, version bump, artifact verification, tag and publish |
 
 ## 1. Completed on the release-candidate branch
@@ -43,6 +43,7 @@ These changes are in PR #4, not in the published 0.3.0 package.
 - [x] Validate direct SQLite reservation inputs (finite positive amounts and daily limits, positive integer rate limits, namespace, idempotency key and policy signature), with regression tests.
 - [x] Align in-memory reservation timestamps and UTC-day accounting to one wall-clock reading; refresh the in-memory daily counter after UTC midnight, with regression tests.
 - [x] Preserve 0.3.x SQLite policy-signature compatibility when canonicalizing approved-recipient order; equivalent legacy signatures are upgraded transactionally and covered by a regression test.
+- [x] Cover provider-confirmed success followed by local commit-storage failure both before and after the committed state is persisted; verify the reservation remains held and duplicate retry is blocked until operator reconciliation.
 
 ## 2. Verification evidence
 
@@ -56,6 +57,7 @@ These changes are in PR #4, not in the published 0.3.0 package.
 - [x] Earlier candidate head `4dffa95c3fac25a58028a396585c668a24b28f39` passed workflow `49464308211`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13). This run includes the README, SECURITY and release-plan documentation clarifications.
 - [x] Candidate head `50ea8f3e16b9aca06539289885eab7336849b9e7` passed workflow `49466294236`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13). The coverage job reports **180 passed, 92% total coverage** (805 statements, 63 missed). This run includes direct SQLite input-validation tests and in-memory UTC-rollover fixes.
 - [x] Candidate head `5d775057a4b9665d5e5b4a941475fba7d258d1a7` passed workflow `49466915581`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13). The coverage job reports **181 passed, 92% total coverage** (823 statements, 67 missed). This run includes the 0.3.x SQLite policy-signature compatibility fix and its regression test.
+- [x] Candidate head `8d11ff8b2804642a0d6a82511873b87cde2da94a` passed workflow `49471920762` (CI #259); **12/12 jobs successful**. Coverage job reports **186 passed, 92% total coverage** (831 statements, 67 missed). Python 3.9 reports 176 passed and 10 skipped; Python 3.11 reports 186 passed. Lint, wheel build/clean install, and the pinned LangChain Core 0.3.0/1.9.5 × Python 3.11/3.13 compatibility matrix with MCP SDK 2.3.0 passed. This candidate includes the provider-success/local-commit-storage-failure regression test.
 - [ ] Review final diff for API, compatibility, security and documentation regressions.
 - [x] Pass the pinned LangChain/MCP compatibility matrix: LangChain Core 0.3.0 and 1.9.5 on Python 3.11 and 3.13, with MCP SDK 2.3.0 minimum (MCP 2.0.0 excluded: its Client stdio API is incompatible with the current transport test).
 
