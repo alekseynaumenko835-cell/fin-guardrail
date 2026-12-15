@@ -70,7 +70,7 @@ class AgentSecurityPolicy(BaseModel):
 class FinGuard:
     """Guard synchronous and asynchronous financial tool functions.
 
-    Without a store, reservation state is process-local and in-memory.
+    Without a store, reservation state is local to this FinGuard instance.
     Pass SQLiteStore to persist state and coordinate processes on one host.
     """
 
