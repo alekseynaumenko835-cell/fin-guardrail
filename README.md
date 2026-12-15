@@ -103,6 +103,56 @@ def send_payment(recipient, amount):
 
 Each worker must use the same database file, namespace, and policy limits to share a budget. SQLite transactions make reservations atomic between local processes. Use a different namespace for an independent budget. SQLite is not a multi-host distributed database; do not use a network filesystem for coordination.
 
+## LangChain integration
+
+Install the optional integration extra:
+
+```bash
+pip install "fin-guardrail[langchain]"
+```
+
+Wrap an existing LangChain `StructuredTool` without changing the original tool:
+
+```python
+from decimal import Decimal
+
+from langchain_core.tools import StructuredTool
+from finguard import AgentSecurityPolicy, FinGuard
+from finguard.integrations.langchain import protect_langchain_tool
+
+def send_payment(recipient: str, amount: Decimal) -> str:
+    # Call your payment provider here.
+    return "Payment request submitted"
+
+langchain_tool = StructuredTool.from_function(
+    func=send_payment,
+    name="send_payment",
+    description="Submit a payment to an approved recipient.",
+)
+
+guard = FinGuard(
+    AgentSecurityPolicy(
+        max_single_tx_usd=Decimal("1000"),
+        max_daily_spend_usd=Decimal("5000"),
+        max_tx_per_minute=3,
+        approved_recipients=("approved_vendor",),
+    )
+)
+
+protected_tool = protect_langchain_tool(guard, langchain_tool)
+
+# Invoke the protected copy, not the original tool.
+result = protected_tool.invoke({
+    "recipient": "approved_vendor",
+    "amount": "25.00",
+    "idempotency_key": "invoice-2026-001",
+})
+```
+
+The adapter supports synchronous and asynchronous `StructuredTool` functions. It preserves the tool name, description, argument model, response format, metadata, and tags, and adds an optional `idempotency_key` input consumed by FinGuard. Calls through the returned tool pass through the same recipient, amount, velocity, budget, reservation, and audit checks as `@guard.protect`.
+
+The adapter currently accepts Pydantic-backed `StructuredTool` instances with named `recipient` and `amount` arguments. It does not wrap arbitrary LangChain `BaseTool` implementations. Keep the original unprotected tool private to your application and give agents only the protected copy; calling the original tool bypasses FinGuard. Provider-side authorization and idempotency remain necessary.
+
 ## What it checks
 
 | Guardrail | Behavior |
@@ -262,7 +312,7 @@ The GitHub Actions test workflow runs the test suite on Python 3.9–3.13.
 - [x] SQLite VACUUM maintenance with dry-run space estimates
 - [x] Sync and async decorators
 - [x] Optional SQLite persistence and same-host cross-process atomic reservations
-- [ ] Native integrations for popular AI-agent tool interfaces
+- [x] Optional LangChain StructuredTool integration\n- [ ] Native integrations for other popular AI-agent tool interfaces
 - [ ] Human-in-the-loop approval hooks
 - [x] Structured audit events, decision reason codes, and explicit event retention
 
