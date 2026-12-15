@@ -9,7 +9,15 @@ from decimal import Decimal
 
 
 class SecurityViolation(Exception):
-    """Raised when a financial action violates a configured security boundary."""
+    """Raised when a financial action violates a configured security boundary.
+
+    The stable code attribute is intended for application logic and monitoring.
+    The human-readable message remains available through str(exception).
+    """
+
+    def __init__(self, message, code="security_policy_rejected"):
+        super().__init__(message)
+        self.code = code
 
 
 class SQLiteStore:
@@ -197,7 +205,8 @@ class SQLiteStore:
             elif configured[0] != policy_signature:
                 raise SecurityViolation(
                     "Policy mismatch for SQLite namespace; use identical limits "
-                    "and recipients"
+                    "and recipients",
+                    code="policy_mismatch",
                 )
 
             key_hash = None
@@ -214,7 +223,10 @@ class SQLiteStore:
                     (namespace, key_hash),
                 ).fetchone()
                 if duplicate:
-                    raise SecurityViolation("Duplicate idempotency_key")
+                    raise SecurityViolation(
+                        "Duplicate idempotency_key",
+                        code="duplicate_idempotency_key",
+                    )
 
             rows = connection.execute(
                 """
@@ -225,7 +237,10 @@ class SQLiteStore:
             ).fetchall()
             spent = sum((Decimal(row[0]) for row in rows), Decimal("0"))
             if spent + value > daily_limit:
-                raise SecurityViolation("Daily spending limit exceeded")
+                raise SecurityViolation(
+                    "Daily spending limit exceeded",
+                    code="daily_budget_exceeded",
+                )
 
             row = connection.execute(
                 """
@@ -235,7 +250,10 @@ class SQLiteStore:
                 (namespace, now - 60.0),
             ).fetchone()
             if row[0] >= max_tx_per_minute:
-                raise SecurityViolation("Rate limit exceeded")
+                raise SecurityViolation(
+                    "Rate limit exceeded",
+                    code="velocity_limit_exceeded",
+                )
 
             cursor = connection.execute(
                 """
@@ -304,7 +322,8 @@ class SQLiteStore:
             )
             if cursor.rowcount != 1:
                 raise SecurityViolation(
-                    "Reservation not found or no longer in a reconcilable state"
+                    "Reservation not found or no longer in a reconcilable state",
+                    code="reservation_state_conflict",
                 )
             row = connection.execute(
                 """
