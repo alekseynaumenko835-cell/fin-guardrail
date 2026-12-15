@@ -320,7 +320,13 @@ def test_successful_call_marks_reservation_committed():
 
 def test_successful_commit_does_not_depend_on_budget_refresh(tmp_path, monkeypatch):
     store = SQLiteStore(tmp_path / "commit-refresh.sqlite3")
-    guard = FinGuard(make_policy(), store=store)
+    policy = AgentSecurityPolicy(
+        max_single_tx_usd=Decimal("100"),
+        max_daily_spend_usd=Decimal("150"),
+        max_tx_per_minute=100,
+        approved_recipients=("vendor",),
+    )
+    guard = FinGuard(policy, store=store, namespace="commit-refresh")
 
     @guard.protect
     def pay(recipient, amount):
@@ -549,7 +555,6 @@ def test_math_audit_error_has_stable_code():
     with pytest.raises(MathAuditError) as caught:
         guard.verify_math(Decimal("10"), Decimal("11"))
     assert caught.value.code == "math_audit_failed"
-
 
 
 
