@@ -482,3 +482,24 @@ def test_sqlite_audit_event_pruning_is_explicit_and_validated(tmp_path):
 
     with pytest.raises(ValueError, match="positive integer"):
         guard.prune_events(older_than_days=0)
+
+
+
+def test_sqlite_audit_events_can_filter_by_reason_code(tmp_path):
+    path = str(tmp_path / "audit-reason-filter.sqlite3")
+    guard = FinGuard(make_policy(), store=SQLiteStore(path), namespace="reason-filter")
+
+    guard.store.record_event(
+        "reason-filter", "decision.blocked", "blocked", "daily_budget_exceeded"
+    )
+    guard.store.record_event(
+        "reason-filter", "decision.blocked", "blocked", "recipient_not_allowed"
+    )
+    guard.store.record_event(
+        "reason-filter", "reservation.created", "allowed", None
+    )
+
+    events = guard.list_events(reason_code="daily_budget_exceeded")
+    assert len(events) == 1
+    assert events[0]["reason_code"] == "daily_budget_exceeded"
+    assert events[0]["event_type"] == "decision.blocked"
