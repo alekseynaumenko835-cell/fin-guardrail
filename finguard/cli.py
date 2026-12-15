@@ -120,6 +120,44 @@ def _doctor(path):
         connection.close()
 
 
+def _is_legacy_schema(path):
+    """Recognize the known 0.3.x schema before allowing an automatic migration."""
+    uri = path.resolve().as_uri() + "?mode=ro"
+    try:
+        connection = sqlite3.connect(uri, uri=True)
+        try:
+            tables = {
+                row[0]
+                for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                )
+            }
+            if not {"namespace_policies", "reservations"}.issubset(tables):
+                return False
+            policy_columns = {
+                row[1] for row in connection.execute(
+                    "PRAGMA table_info(namespace_policies)"
+                )
+            }
+            reservation_columns = {
+                row[1] for row in connection.execute(
+                    "PRAGMA table_info(reservations)"
+                )
+            }
+            return (
+                {"namespace", "policy_signature"}.issubset(policy_columns)
+                and {
+                    "id", "namespace", "amount", "created_at",
+                    "utc_day", "idempotency_key",
+                }.issubset(reservation_columns)
+                and "status" not in reservation_columns
+            )
+        finally:
+            connection.close()
+    except sqlite3.Error:
+        return False
+
+
 def main(argv=None):
     parser = _parser()
     args = parser.parse_args(argv)
@@ -134,6 +172,17 @@ def main(argv=None):
     if args.command == "doctor":
         _print_json(diagnostics)
         return 0 if diagnostics["ok"] else 1
+
+    # A recognized 0.3.x ledger is safe to migrate using SQLiteStore's
+    # transactional schema migration. Unknown/incomplete schemas are not.
+    if not diagnostics["ok"] and _is_legacy_schema(path):
+        try:
+            SQLiteStore(path)
+        except (sqlite3.Error, OSError, ValueError) as exc:
+            print("FinGuard database migration failed: %s" % exc, file=sys.stderr)
+            return 1
+        diagnostics = _doctor(path)
+
     if not diagnostics["ok"]:
         _print_json(diagnostics)
         return 1
