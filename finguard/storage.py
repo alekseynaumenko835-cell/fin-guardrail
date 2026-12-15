@@ -414,6 +414,44 @@ class SQLiteStore:
                 connection.rollback()
             connection.close()
 
+    def prune_events(self, namespace, older_than_days=365, dry_run=True):
+        """Prune old audit events explicitly; preview is the default."""
+        if (not isinstance(older_than_days, int)
+                or isinstance(older_than_days, bool)
+                or older_than_days < 1):
+            raise ValueError("older_than_days must be a positive integer")
+        if not isinstance(dry_run, bool):
+            raise ValueError("dry_run must be a bool")
+        cutoff = time.time() - older_than_days * 86400
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            count = connection.execute(
+                """
+                SELECT COUNT(*) FROM audit_events
+                WHERE namespace = ? AND created_at < ?
+                """,
+                (namespace, cutoff),
+            ).fetchone()[0]
+            if not dry_run:
+                connection.execute(
+                    """
+                    DELETE FROM audit_events
+                    WHERE namespace = ? AND created_at < ?
+                    """,
+                    (namespace, cutoff),
+                )
+            connection.commit()
+            return {
+                "eligible": count,
+                "deleted": 0 if dry_run else count,
+                "dry_run": dry_run,
+            }
+        finally:
+            if connection.in_transaction:
+                connection.rollback()
+            connection.close()
+
     def compact_database(self, dry_run=True):
         """Report reclaimable SQLite space or compact the database with VACUUM.
 
