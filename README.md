@@ -198,8 +198,9 @@ FinGuard exposes a small structured event journal for reviewing policy decisions
 for event in guard.list_events(limit=100):
     print(event)
 
-# Filter blocked decisions.
+# Filter blocked decisions by outcome or exact reason code.
 blocked = guard.list_events(event_type="decision.blocked", outcome="blocked")
+budget_blocks = guard.list_events(reason_code="daily_budget_exceeded")
 ```
 
 Events include a timestamp, event type, outcome, a stable reason code where available, and an optional reservation ID. The journal records successful reservation creation, blocked policy decisions, and reservation status changes. It does not record raw recipient names, amounts, idempotency keys, function arguments, or provider responses.
