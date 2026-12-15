@@ -1,6 +1,6 @@
 # FinGuardrail 0.5.0 Release Plan
 
-Status: IMPLEMENTATION COMPLETE; candidate CI green on `c2ec32984e80d7a158902d507f3d03806c8f26e3`; registry namespace verification remains the release blocker.
+Status: IMPLEMENTATION COMPLETE; latest full candidate CI green on `d8b1b5cbfa577ac6fb312f0e3319240c9c37ad62`; release-notes commit is newer and needs fresh CI; registry namespace verification remains the release blocker.
 
 ## Release objective
 
@@ -42,7 +42,7 @@ The published 0.4.0 distribution remains immutable. No tag, GitHub Release, merg
 - [x] Correct historical 0.4.0 changelog and release-note status.
 - [x] Update SECURITY and CONTRIBUTING product references.
 - [x] Review release-facing documentation and active source/test files for old branding; remaining `FinGuard`/`finguard` references are confined to the archived 0.4.0 release record and explicit migration instructions.
-- [ ] Add final 0.5.0 release notes after API and namespace verification.
+- [x] Draft `RELEASE_NOTES_0.5.0.md`; it is explicitly marked as a release candidate and not a published release. Final approval still depends on naming verification and final diff review.
 - [x] Document that this remains an application-level guardrail, not a sandbox or provider authorization system.
 
 ## Phase 4 — Regression and packaging verification
@@ -53,7 +53,7 @@ The published 0.4.0 distribution remains immutable. No tag, GitHub Release, merg
 - [x] Ruff, coverage, LangChain/MCP compatibility jobs passed on that commit.
 - [x] Wheel and sdist build/install passed on that commit.
 - [x] Verify explicit archive assertions excluding the legacy package and CLI; the updated workflow passed on commit `c718d8a8863b04ae258fa5897cc4fd1cf6784f7b`.
-- [x] Full CI passed on candidate commit `c2ec32984e80d7a158902d507f3d03806c8f26e3` (12/12 jobs).
+- [x] Full CI passed on candidate commit `d8b1b5cbfa577ac6fb312f0e3319240c9c37ad62` (12/12 jobs).
 - [x] Add a regression test using a manually reconstructed 0.4.0-schema-compatible SQLite fixture; verify preserved spend, reservation, audit history, and idempotency behavior in 0.5.0. This does not yet test a database captured from an actual 0.4.0 installation.
 
 ## Phase 5 — Release candidate and publication gates
@@ -61,8 +61,8 @@ The published 0.4.0 distribution remains immutable. No tag, GitHub Release, merg
 - [x] Open draft PR #6 against main.
 - [ ] Review complete final diff for API, compatibility, security, and documentation regressions.
 - [ ] Obtain conclusive canonical import namespace confirmation.
-- [x] Require fresh green CI on the final candidate commit; latest candidate CI passed 12/12 jobs.
-- [ ] Prepare final release notes and migration guide.
+- [ ] Require fresh green CI on the final candidate commit; commit `d8b1b5c` passed 12/12, but the newer release-notes commit still needs CI.
+- [x] Prepare draft release notes and migration instructions; final review remains pending.
 - [ ] Obtain separate explicit approval before creating tag `v0.5.0` and GitHub Release.
 - [ ] Obtain separate explicit approval before publishing to PyPI.
 - [ ] Verify the published package from a clean environment.
