@@ -21,6 +21,9 @@ _CURRENT_IDEMPOTENCY_KEY: ContextVar[Optional[str]] = ContextVar(
 
 def _signature_with_idempotency_key(signature):
     """Expose the consumed key to tools that inspect call signatures."""
+    if "idempotency_key" in signature.parameters:
+        # The MCP adapter supplies this parameter on its synthetic bridge.
+        return signature
     parameters = list(signature.parameters.values())
     key_parameter = inspect.Parameter(
         "idempotency_key",
