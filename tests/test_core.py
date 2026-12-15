@@ -939,3 +939,52 @@ def test_protect_rejects_callable_without_inspectable_signature():
 
     with pytest.raises(TypeError, match="inspectable signature"):
         guard.protect(OpaqueCallable())
+
+
+def test_in_memory_reservation_uses_one_timestamp_for_utc_day(monkeypatch):
+    from datetime import datetime, timezone
+
+    import finguard
+
+    timestamp = datetime(
+        2026, 12, 31, 23, 59, 59, 900000, tzinfo=timezone.utc
+    ).timestamp()
+    monkeypatch.setattr(finguard.time, "time", lambda: timestamp)
+    guard = FinGuard(AgentSecurityPolicy(approved_recipients=("vendor",)))
+
+    @guard.protect
+    def pay(recipient, amount):
+        return "ok"
+
+    pay("vendor", "1")
+    record = guard.list_reservations()[0]
+    assert record["created_at"] == timestamp
+    assert record["utc_day"] == "2026-12-31"
+
+
+def test_in_memory_daily_spent_refreshes_after_utc_midnight(monkeypatch):
+    from datetime import datetime, timezone
+
+    import finguard
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 31, 23, 59, 0, tzinfo=timezone.utc)
+
+    guard = FinGuard(AgentSecurityPolicy(approved_recipients=("vendor",)))
+
+    @guard.protect
+    def pay(recipient, amount):
+        return "ok"
+
+    pay("vendor", "7")
+    assert guard.daily_spent == Decimal("7")
+
+    class NextDayDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2027, 1, 1, 0, 0, 1, tzinfo=timezone.utc)
+
+    monkeypatch.setattr(finguard, "datetime", NextDayDateTime)
+    assert guard.daily_spent == Decimal("0")
