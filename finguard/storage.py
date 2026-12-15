@@ -1,6 +1,7 @@
 """Durable SQLite-backed reservation storage for FinGuard."""
 
 import hashlib
+import json
 import math
 import os
 import sqlite3
@@ -282,6 +283,49 @@ class SQLiteStore:
                 connection.rollback()
             connection.close()
 
+    @staticmethod
+    def _policy_signatures_match(existing, requested):
+        """Compare policy signatures while tolerating 0.3.x recipient ordering.
+
+        The approved-recipient collection is a set for policy purposes. Older
+        releases serialized its tuple order; newer releases serialize a sorted
+        list. No other policy field or recipient value may differ.
+        """
+        try:
+            old_policy = json.loads(existing)
+            new_policy = json.loads(requested)
+        except (TypeError, ValueError):
+            return False
+        expected_fields = {
+            "max_single_tx_usd",
+            "max_daily_spend_usd",
+            "max_tx_per_minute",
+            "approved_recipients",
+        }
+        if (
+            not isinstance(old_policy, dict)
+            or not isinstance(new_policy, dict)
+            or set(old_policy) != expected_fields
+            or set(new_policy) != expected_fields
+        ):
+            return False
+        old_recipients = old_policy["approved_recipients"]
+        new_recipients = new_policy["approved_recipients"]
+        if (
+            not isinstance(old_recipients, list)
+            or not isinstance(new_recipients, list)
+            or any(not isinstance(item, str) for item in old_recipients)
+            or any(not isinstance(item, str) for item in new_recipients)
+        ):
+            return False
+        return (
+            sorted(old_recipients) == sorted(new_recipients)
+            and all(
+                old_policy[field] == new_policy[field]
+                for field in expected_fields - {"approved_recipients"}
+            )
+        )
+
     def _connect(self):
         connection = sqlite3.connect(
             self.path, timeout=self.timeout, isolation_level=None
@@ -348,10 +392,21 @@ class SQLiteStore:
                     (namespace, policy_signature),
                 )
             elif configured[0] != policy_signature:
-                raise SecurityViolation(
-                    "Policy mismatch for SQLite namespace; use identical limits "
-                    "and recipients",
-                    code="policy_mismatch",
+                if not self._policy_signatures_match(
+                    configured[0], policy_signature
+                ):
+                    raise SecurityViolation(
+                        "Policy mismatch for SQLite namespace; use identical limits "
+                        "and recipients",
+                        code="policy_mismatch",
+                    )
+                # 0.3.x stored approved recipients in caller-supplied order.
+                # Canonicalize that legacy signature once the equivalent
+                # policy is used, so an upgrade does not reject the old ledger.
+                connection.execute(
+                    "UPDATE namespace_policies SET policy_signature = ? "
+                    "WHERE namespace = ?",
+                    (policy_signature, namespace),
                 )
 
             key_hash = None
