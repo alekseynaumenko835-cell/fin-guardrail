@@ -300,7 +300,7 @@ guard.reconcile(reservation["id"], outcome="succeeded")
 # guard.reconcile(reservation["id"], outcome="not_executed")
 ```
 
-A process crash may leave a `pending` reservation. It is intentionally treated as a budget hold until reviewed. Reconciliation does not contact a payment provider and does not prove settlement; it records the operator's decision. Keep provider-side idempotency and transaction history as the source of truth. Repeating the same terminal reconciliation (`succeeded` after `succeeded`, or `not_executed` after `not_executed`) is an idempotent no-op; attempting to switch between those outcomes is rejected.
+A process crash may leave a `pending` reservation. It is intentionally treated as a budget hold until reviewed. Reconciliation does not contact a payment provider and does not prove settlement; it records the operator's decision. Keep provider-side idempotency and transaction history as the source of truth. If the application restarts after a timeout or lost response, create a new `FinGuard` with the same SQLite database and namespace, inspect the recovered `pending`/`uncertain` reservation, and check the provider using the stored provider idempotency key. A blind retry with the same FinGuard key is rejected until the reservation is explicitly reconciled; do not choose `not_executed` merely because the response was lost. Repeating the same terminal reconciliation (`succeeded` after `succeeded`, or `not_executed` after `not_executed`) is an idempotent no-op; attempting to switch between those outcomes is rejected.
 
 ### Safe history retention
 
