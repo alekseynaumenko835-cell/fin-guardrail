@@ -87,3 +87,29 @@ jobs:
           name: fin-guardrail-coverage
           path: coverage.xml
           if-no-files-found: error
+
+  compatibility:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python-version: "3.11"
+            langchain-core: "0.3.0"
+          - python-version: "3.13"
+            langchain-core: "0.3.0"
+          - python-version: "3.11"
+            langchain-core: "1.9.5"
+          - python-version: "3.13"
+            langchain-core: "1.9.5"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install pinned integration compatibility versions
+        run: |
+          python -m pip install -e .
+          python -m pip install "pytest>=7" "langchain-core==${{ matrix.langchain-core }}" "mcp==2.3.0"
+      - name: Test LangChain and MCP adapters
+        run: python -m pytest -q tests/test_langchain.py tests/test_mcp.py
