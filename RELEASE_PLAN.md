@@ -12,7 +12,7 @@ Living checklist for the hardening release after 0.3.0.
 | SQLite persistence and recovery | Implemented; crash/provider recovery tests exist | Finish full provider-path audit |
 | Agent integrations | LangChain and MCP adapters implemented and tested | Final compatibility and boundary sign-off |
 | Audit and operations | Events, CLI, doctor, retention and compaction implemented | Final operator-workflow and backup review |
-| CI and packaging | Workflow `49466294236` passed 8/8 on head `50ea8f3e16b9aca06539289885eab7336849b9e7`; 180 tests passed, 92% total coverage | Re-run CI after any further candidate changes |
+| CI and packaging | Workflow `49466915581` passed 8/8 on head `5d775057a4b9665d5e5b4a941475fba7d258d1a7`; 181 tests passed, 92% total coverage | Re-run CI after any further candidate changes |
 | Versioning and publication | Draft changelog added; package remains 0.3.0 | Final approval, version bump, artifact verification, tag and publish |
 
 ## 1. Completed on the release-candidate branch
@@ -42,6 +42,7 @@ These changes are in PR #4, not in the published 0.3.0 package.
 - [x] Add an unreleased 0.4.0 changelog draft with user-visible changes, compatibility notes and security limitations.
 - [x] Validate direct SQLite reservation inputs (finite positive amounts and daily limits, positive integer rate limits, namespace, idempotency key and policy signature), with regression tests.
 - [x] Align in-memory reservation timestamps and UTC-day accounting to one wall-clock reading; refresh the in-memory daily counter after UTC midnight, with regression tests.
+- [x] Preserve 0.3.x SQLite policy-signature compatibility when canonicalizing approved-recipient order; equivalent legacy signatures are upgraded transactionally and covered by a regression test.
 
 ## 2. Verification evidence
 
@@ -54,6 +55,7 @@ These changes are in PR #4, not in the published 0.3.0 package.
 - [x] Workflow `49463888162` exposed one unused local variable in the MCP callable-object test; fixed in `e2c17b8`.
 - [x] Earlier candidate head `4dffa95c3fac25a58028a396585c668a24b28f39` passed workflow `49464308211`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13). This run includes the README, SECURITY and release-plan documentation clarifications.
 - [x] Candidate head `50ea8f3e16b9aca06539289885eab7336849b9e7` passed workflow `49466294236`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13). The coverage job reports **180 passed, 92% total coverage** (805 statements, 63 missed). This run includes direct SQLite input-validation tests and in-memory UTC-rollover fixes.
+- [x] Candidate head `5d775057a4b9665d5e5b4a941475fba7d258d1a7` passed workflow `49466915581`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13). The coverage job reports **181 passed, 92% total coverage** (823 statements, 67 missed). This run includes the 0.3.x SQLite policy-signature compatibility fix and its regression test.
 - [ ] Review final diff for API, compatibility, security and documentation regressions.
 
 Passing CI is evidence that the checked suite passes; it is not proof of production security or external-provider correctness. Each result applies only to its recorded commit. Any subsequent change creates a new candidate head and requires its own fresh green run before final candidate selection.
