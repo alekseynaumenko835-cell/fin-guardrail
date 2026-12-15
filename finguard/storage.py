@@ -54,15 +54,23 @@ class SQLiteStore:
             raise ValueError("path must be a non-empty filesystem path")
         if str(path) == ":memory:":
             raise ValueError("SQLiteStore requires a file-backed database")
-        if (
-            isinstance(timeout, bool)
-            or not isinstance(timeout, (int, float))
-            or not math.isfinite(timeout)
-            or timeout <= 0
-        ):
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
             raise ValueError("timeout must be a finite positive number")
+        try:
+            normalized_timeout = float(timeout)
+        except (OverflowError, TypeError, ValueError):
+            raise ValueError("timeout must be a finite positive number")
+        max_timeout = 2_147_483_647 / 1000
+        if (
+            not math.isfinite(normalized_timeout)
+            or normalized_timeout <= 0
+            or normalized_timeout > max_timeout
+        ):
+            raise ValueError(
+                "timeout must be finite, positive, and within SQLite's millisecond limit"
+            )
         self.path = os.fspath(path)
-        self.timeout = float(timeout)
+        self.timeout = normalized_timeout
         parent = os.path.dirname(os.path.abspath(self.path))
         os.makedirs(parent, exist_ok=True)
         connection = self._connect()
