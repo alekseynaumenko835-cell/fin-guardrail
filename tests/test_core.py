@@ -151,6 +151,21 @@ def test_async_function_is_supported():
     assert guard.daily_spent == Decimal("12")
 
 
+def test_async_callable_object_is_supported():
+    guard = make_guard()
+
+    class AsyncPayment:
+        async def __call__(self, recipient, amount):
+            return amount
+
+    pay = guard.protect(AsyncPayment())
+
+    result = asyncio.run(pay("vendor", Decimal("12")))
+    assert result == Decimal("12")
+    assert guard.daily_spent == Decimal("12")
+    assert guard.list_reservations()[0]["status"] == "committed"
+
+
 
 def test_protect_supports_keyword_arguments():
     guard = make_guard()
