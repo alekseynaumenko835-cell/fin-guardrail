@@ -37,6 +37,13 @@ def protect_langchain_tool(guard: FinGuard, tool):
         raise TypeError("tool.args_schema must be a Pydantic BaseModel class")
 
     fields = getattr(schema, "model_fields", {})
+    missing_fields = {"recipient", "amount"} - set(fields)
+    if missing_fields:
+        raise TypeError(
+            "tool.args_schema must define named recipient and amount fields; "
+            "missing: %s" % ", ".join(sorted(missing_fields))
+        )
+
     if "idempotency_key" in fields:
         raise ValueError(
             "The tool schema already defines reserved field 'idempotency_key'; "
