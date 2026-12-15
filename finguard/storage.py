@@ -145,8 +145,11 @@ class SQLiteStore:
             # A caller with a SQL connection must not be able to rewrite a
             # terminal reservation or invent an unknown status.
             connection.execute(
+                "DROP TRIGGER IF EXISTS trg_reservations_valid_status_insert"
+            )
+            connection.execute(
                 """
-                CREATE TRIGGER IF NOT EXISTS trg_reservations_valid_status_insert
+                CREATE TRIGGER trg_reservations_valid_status_insert
                 BEFORE INSERT ON reservations
                 WHEN NEW.status != 'pending'
                 BEGIN
@@ -155,8 +158,11 @@ class SQLiteStore:
                 """
             )
             connection.execute(
+                "DROP TRIGGER IF EXISTS trg_reservations_valid_status_update"
+            )
+            connection.execute(
                 """
-                CREATE TRIGGER IF NOT EXISTS trg_reservations_valid_status_update
+                CREATE TRIGGER trg_reservations_valid_status_update
                 BEFORE UPDATE OF status ON reservations
                 WHEN NEW.status NOT IN ('pending', 'committed', 'uncertain', 'released')
                   OR (
