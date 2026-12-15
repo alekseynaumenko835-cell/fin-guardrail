@@ -156,8 +156,8 @@ class FinGuard:
             return "invalid_amount"
         return "security_policy_rejected"
 
-    def list_events(self, event_type=None, outcome=None, reason_code=None,
-                    limit=100):
+    def list_events(self, event_type=None, outcome=None, limit=100,
+                    reason_code=None):
         """List newest namespace events with optional filters (maximum 1000)."""
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
             raise ValueError("limit must be an integer between 1 and 1000")
