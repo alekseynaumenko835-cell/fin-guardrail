@@ -1009,19 +1009,28 @@ def test_sqlite_triggers_reject_direct_sql_reservation_state_bypasses(tmp_path):
 
     connection = sqlite3.connect(path)
     try:
-        with pytest.raises(sqlite3.IntegrityError, match="invalid reservation status transition"):
+        with pytest.raises(
+            sqlite3.IntegrityError,
+            match="invalid reservation status transition",
+        ):
             connection.execute(
-                "UPDATE reservations SET status = 'released' WHERE namespace = ? AND id = ?",
+                "UPDATE reservations SET status = 'released' "
+                "WHERE namespace = ? AND id = ?",
                 ("payments", record["id"]),
             )
-        with pytest.raises(sqlite3.IntegrityError, match="invalid reservation status transition"):
+        with pytest.raises(
+            sqlite3.IntegrityError,
+            match="invalid reservation status transition",
+        ):
             connection.execute(
-                "UPDATE reservations SET status = 'pending' WHERE namespace = ? AND id = ?",
+                "UPDATE reservations SET status = 'pending' "
+                "WHERE namespace = ? AND id = ?",
                 ("payments", record["id"]),
             )
         with pytest.raises(sqlite3.IntegrityError, match="invalid reservation status"):
             connection.execute(
-                "UPDATE reservations SET status = 'approved' WHERE namespace = ? AND id = ?",
+                "UPDATE reservations SET status = 'approved' "
+                "WHERE namespace = ? AND id = ?",
                 ("payments", record["id"]),
             )
         connection.rollback()
@@ -1073,9 +1082,13 @@ def test_sqlite_status_triggers_are_created_on_legacy_migration_and_reopen(tmp_p
         }
         assert "trg_reservations_valid_status_insert" in triggers
         assert "trg_reservations_valid_status_update" in triggers
-        with pytest.raises(sqlite3.IntegrityError, match="invalid reservation status transition"):
+        with pytest.raises(
+            sqlite3.IntegrityError,
+            match="invalid reservation status transition",
+        ):
             connection.execute(
-                "UPDATE reservations SET status = 'released' WHERE namespace = 'legacy'"
+                "UPDATE reservations SET status = 'released' "
+                "WHERE namespace = 'legacy'"
             )
     finally:
         connection.close()
