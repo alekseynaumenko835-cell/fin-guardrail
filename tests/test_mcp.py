@@ -121,3 +121,85 @@ def test_adapter_rejects_wrong_server_and_guard():
 
     with pytest.raises(TypeError, match="MCPServer"):
         protect_mcp_tool(make_guard(), object())
+
+
+def test_stdio_client_round_trip_enforces_policy_and_idempotency(tmp_path):
+    """Exercise the real MCP stdio transport, not only server.call_tool()."""
+    import sys
+    from pathlib import Path
+
+    try:
+        from mcp import Client, StdioServerParameters
+    except ImportError:
+        pytest.skip("MCP SDK v2 is optional")
+
+    project_root = Path(__file__).resolve().parents[1]
+    marker = tmp_path / "provider_calls.txt"
+    server_script = tmp_path / "stdio_server.py"
+    server_script.write_text(
+        f'''
+from pathlib import Path
+from decimal import Decimal
+from mcp.server import MCPServer
+from finguard import AgentSecurityPolicy, FinGuard
+from finguard.integrations.mcp import protect_mcp_tool
+
+server = MCPServer("FinGuard stdio integration test", log_level=None)
+guard = FinGuard(AgentSecurityPolicy(
+    max_single_tx_usd=Decimal("100"),
+    max_daily_spend_usd=Decimal("150"),
+    max_tx_per_minute=5,
+    approved_recipients=("approved_vendor",),
+))
+
+@protect_mcp_tool(guard, server, name="send_payment")
+def send_payment(recipient: str, amount: int) -> str:
+    with Path({str(marker)!r}).open("a", encoding="utf-8") as stream:
+        stream.write("called\\n")
+    return "submitted"
+
+if __name__ == "__main__":
+    server.run()
+''',
+        encoding="utf-8",
+    )
+    parameters = StdioServerParameters(
+        command=sys.executable,
+        args=[str(server_script)],
+        env={"PYTHONPATH": str(project_root)},
+    )
+
+    async def exercise_client():
+        async with Client(parameters) as client:
+            tools = await client.list_tools()
+            payment_tool = next(tool for tool in tools.tools if tool.name == "send_payment")
+            assert "idempotency_key" in payment_tool.inputSchema["properties"]
+
+            approved = await client.call_tool(
+                "send_payment",
+                {
+                    "recipient": "approved_vendor",
+                    "amount": 25,
+                    "idempotency_key": "stdio-invoice-001",
+                },
+            )
+            assert not approved.isError
+
+            duplicate = await client.call_tool(
+                "send_payment",
+                {
+                    "recipient": "approved_vendor",
+                    "amount": 25,
+                    "idempotency_key": "stdio-invoice-001",
+                },
+            )
+            assert duplicate.isError
+
+            blocked = await client.call_tool(
+                "send_payment",
+                {"recipient": "unlisted_vendor", "amount": 10},
+            )
+            assert blocked.isError
+
+    asyncio.run(exercise_client())
+    assert marker.read_text(encoding="utf-8").splitlines() == ["called"]
