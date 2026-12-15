@@ -126,6 +126,12 @@ def test_policy_rejects_boolean_limits(field, value):
         make_guard(**{field: value})
 
 
+@pytest.mark.parametrize("value", [3.5, "3"])
+def test_policy_rejects_non_integer_rate_limits(value):
+    with pytest.raises(ValidationError, match="must be an integer"):
+        make_guard(max_tx_per_minute=value)
+
+
 def test_async_function_is_supported():
     guard = make_guard()
 
