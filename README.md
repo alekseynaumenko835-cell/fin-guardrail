@@ -157,6 +157,7 @@ For a live database, use SQLite's online backup API instead of copying the datab
 from pathlib import Path
 import sqlite3
 
+Path("./backups").mkdir(parents=True, exist_ok=True)
 source_uri = Path("./var/finguard.sqlite3").resolve().as_uri() + "?mode=ro"
 source = sqlite3.connect(source_uri, uri=True)
 destination = sqlite3.connect("./backups/finguard.sqlite3")
