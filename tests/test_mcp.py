@@ -4,9 +4,12 @@ from decimal import Decimal
 
 import pytest
 
-pytest.importorskip("mcp")
+try:
+    from mcp.server import MCPServer
+except ImportError:
+    MCPServer = None
 
-from mcp.server import MCPServer
+pytestmark = pytest.mark.skipif(MCPServer is None, reason="MCP SDK is optional")
 
 from finguard import AgentSecurityPolicy, FinGuard, SecurityViolation
 from finguard.integrations.mcp import protect_mcp_tool
