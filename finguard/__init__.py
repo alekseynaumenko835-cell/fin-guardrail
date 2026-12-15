@@ -156,13 +156,15 @@ class FinGuard:
             return "invalid_amount"
         return "security_policy_rejected"
 
-    def list_events(self, event_type=None, outcome=None, limit=100):
-        """List newest audit events for this namespace (maximum 1000)."""
+    def list_events(self, event_type=None, outcome=None, reason_code=None,
+                    limit=100):
+        """List newest namespace events with optional filters (maximum 1000)."""
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
             raise ValueError("limit must be an integer between 1 and 1000")
         if self.store is not None:
             return self.store.list_events(
-                self.namespace, event_type=event_type, outcome=outcome, limit=limit
+                self.namespace, event_type=event_type, outcome=outcome,
+                reason_code=reason_code, limit=limit
             )
         with self._lock:
             events = list(reversed(self._memory_events))
@@ -170,6 +172,8 @@ class FinGuard:
                 events = [item for item in events if item["event_type"] == event_type]
             if outcome is not None:
                 events = [item for item in events if item["outcome"] == outcome]
+            if reason_code is not None:
+                events = [item for item in events if item["reason_code"] == reason_code]
             return [dict(item) for item in events[:limit]]
 
     def _reserve(self, recipient: str, amount,
