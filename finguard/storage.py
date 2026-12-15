@@ -6,7 +6,7 @@ import os
 import sqlite3
 import time
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 
 class SecurityViolation(Exception):
