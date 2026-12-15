@@ -1,6 +1,6 @@
 # FinGuardrail 0.5.0 Release Plan
 
-Status: IMPLEMENTATION COMPLETE; latest full candidate CI green on `d8b1b5cbfa577ac6fb312f0e3319240c9c37ad62`; release-notes commit is newer and needs fresh CI; registry namespace verification remains the release blocker.
+Status: IMPLEMENTATION COMPLETE; full candidate CI passed 13/13 jobs on `ba95c1385480c9fa33d1f0ac50fc95b5e8f10f07`, including a real upgrade test from the published 0.4.0 package. Remaining release blockers: final diff review and independent confirmation of the `finguardrail` import namespace.
 
 ## Release objective
 
@@ -54,14 +54,15 @@ The published 0.4.0 distribution remains immutable. No tag, GitHub Release, merg
 - [x] Wheel and sdist build/install passed on that commit.
 - [x] Verify explicit archive assertions excluding the legacy package and CLI; the updated workflow passed on commit `c718d8a8863b04ae258fa5897cc4fd1cf6784f7b`.
 - [x] Full CI passed on candidate commit `d8b1b5cbfa577ac6fb312f0e3319240c9c37ad62` (12/12 jobs).
-- [x] Add a regression test using a manually reconstructed 0.4.0-schema-compatible SQLite fixture; verify preserved spend, reservation, audit history, and idempotency behavior in 0.5.0. This does not yet test a database captured from an actual 0.4.0 installation.
+- [x] Add a regression test using a manually reconstructed 0.4.0-schema-compatible SQLite fixture.
+- [x] Add CI upgrade compatibility: install the published `fin-guardrail==0.4.0` package in an isolated target, create a real SQLite ledger with the 0.4.0 API, then install the 0.5.0 candidate and verify spend, reservation, audit history, and idempotency behavior. The `upgrade-compatibility` job passed.
 
 ## Phase 5 — Release candidate and publication gates
 
 - [x] Open draft PR #6 against main.
 - [ ] Review complete final diff for API, compatibility, security, and documentation regressions.
 - [ ] Obtain conclusive canonical import namespace confirmation.
-- [ ] Require fresh green CI on the final candidate commit; commit `d8b1b5c` passed 12/12, but the newer release-notes commit still needs CI.
+- [x] Require fresh green CI on the current candidate commit `ba95c1385480c9fa33d1f0ac50fc95b5e8f10f07`; all 13 jobs passed, including upgrade compatibility.
 - [x] Prepare draft release notes and migration instructions; final review remains pending.
 - [ ] Obtain separate explicit approval before creating tag `v0.5.0` and GitHub Release.
 - [ ] Obtain separate explicit approval before publishing to PyPI.
@@ -69,8 +70,8 @@ The published 0.4.0 distribution remains immutable. No tag, GitHub Release, merg
 
 ## Audited compatibility facts
 
-The normalized source comparison of 0.4.0 `finguard/storage.py` against 0.5.0 `finguardrail/storage.py`, after reversing only the package/class-name substitutions, produced no line differences. The same comparison for the core `__init__.py` produced no line differences. This supports that the core implementation and SQLite schema were not otherwise changed, but does not replace an upgrade test against a database file captured from an actual 0.4.0 installation.
+The normalized source comparison of 0.4.0 `finguard/storage.py` against 0.5.0 `finguardrail/storage.py`, after reversing only the package/class-name substitutions, produced no line differences. The same comparison for the core `__init__.py` produced no line differences. This supports that the core implementation and SQLite schema were not otherwise changed. In addition, CI now creates a ledger using the published 0.4.0 package and verifies that the 0.5.0 candidate reads and preserves its data.
 
 ## Release decision rule
 
-0.5.0 is ready only when canonical naming is verified, all historical references are intentional, a database captured from an actual 0.4.0 installation is tested (or the remaining fixture limitation is explicitly accepted), the archive excludes legacy package/CLI names, and fresh CI is green on the final candidate. No merge, tag, GitHub Release, or PyPI upload without separate explicit approval.
+0.5.0 is ready only when canonical naming is verified, all historical references are intentional, the real 0.4.0-to-0.5.0 database upgrade test passes, the archive excludes legacy package/CLI names, and fresh CI is green on the final candidate. No merge, tag, GitHub Release, or PyPI upload without separate explicit approval.
