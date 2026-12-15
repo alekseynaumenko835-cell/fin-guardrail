@@ -98,6 +98,31 @@ def _doctor(path):
             "namespace_policies", "reservations", "idempotency_keys", "audit_events"
         }
         missing = sorted(required - tables)
+        required_columns = {
+            "namespace_policies": {"namespace", "policy_signature"},
+            "reservations": {
+                "id", "namespace", "amount", "created_at", "utc_day",
+                "idempotency_key", "status",
+            },
+            "idempotency_keys": {
+                "namespace", "key_hash", "reservation_id", "created_at",
+            },
+            "audit_events": {
+                "id", "namespace", "created_at", "event_type", "outcome",
+                "reason_code", "reservation_id",
+            },
+        }
+        missing_columns = {}
+        for table_name in sorted(required & tables):
+            actual_columns = {
+                row[1] for row in connection.execute(
+                    "PRAGMA table_info(%s)" % table_name
+                )
+            }
+            absent = sorted(required_columns[table_name] - actual_columns)
+            if absent:
+                missing_columns[table_name] = absent
+        schema_valid = not missing_columns
         triggers = {
             row[0]: row[1] or ""
             for row in connection.execute(
@@ -121,10 +146,15 @@ def _doctor(path):
             "integrity_check": integrity,
             "required_tables_present": not missing,
             "missing_tables": missing,
+            "required_columns_valid": schema_valid,
+            "missing_columns": missing_columns,
             "required_triggers_valid": triggers_valid,
             "missing_triggers": missing_triggers,
             "invalid_triggers": invalid_triggers,
-            "ok": integrity == "ok" and not missing and triggers_valid,
+            "ok": (
+                integrity == "ok" and not missing and schema_valid
+                and triggers_valid
+            ),
         }
     except sqlite3.Error as exc:
         return {
