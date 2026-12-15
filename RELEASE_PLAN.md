@@ -73,6 +73,7 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 
 ### P0 — External-provider recovery and idempotency
 
+- [x] Verified cross-process duplicate-key serialization: the SQLite test launches eight worker processes against one database with the same idempotency key and asserts exactly one successful protected call, one committed reservation and one budget charge. `BEGIN IMMEDIATE` serializes the reservation transaction and the `(namespace, key_hash)` primary key provides a second uniqueness boundary. This verifies same-host SQLite contention; it does not extend SQLite support to multi-host deployments.
 - [ ] Audit every path from reservation creation through provider call to local commit; current tests cover timeout, async cancellation, lost response across restart and reconciliation, but the full path audit remains open.
 - [ ] Test provider success followed by lost response, timeout, cancellation and process termination at each relevant boundary.
 - [x] Test application restart after a simulated provider-success/lost-response window: the `uncertain` hold and original key survive; a blind retry is blocked before reaching the provider. Provider lookup/reconciliation is still required before deciding the next action.
