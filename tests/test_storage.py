@@ -4,7 +4,12 @@ from decimal import Decimal
 
 import pytest
 
-from finguardrail import AgentSecurityPolicy, FinGuardrail, SecurityViolation, SQLiteStore
+from finguardrail import (
+    AgentSecurityPolicy,
+    FinGuardrail,
+    SecurityViolation,
+    SQLiteStore,
+)
 
 
 def make_policy(daily="100", per_minute=100):
@@ -607,7 +612,9 @@ def test_sqlite_audit_event_pruning_is_explicit_and_validated(tmp_path):
 
 def test_sqlite_audit_events_can_filter_by_reason_code(tmp_path):
     path = str(tmp_path / "audit-reason-filter.sqlite3")
-    guard = FinGuardrail(make_policy(), store=SQLiteStore(path), namespace="reason-filter")
+    guard = FinGuardrail(
+        make_policy(), store=SQLiteStore(path), namespace="reason-filter"
+    )
 
     guard.store.record_event(
         "reason-filter", "decision.blocked", "blocked", "daily_budget_exceeded"
@@ -770,7 +777,9 @@ def test_sqlite_commit_write_failure_keeps_reservation_and_blocks_retry(tmp_path
 
     path = str(tmp_path / "commit-write-failure.sqlite3")
     store = SQLiteStore(path)
-    guard = FinGuardrail(make_policy(daily="50"), store=store, namespace="commit-failure")
+    guard = FinGuardrail(
+        make_policy(daily="50"), store=store, namespace="commit-failure"
+    )
     original_set_status = store.set_status
 
     def fail_committed_status(namespace, reservation_id, status):
