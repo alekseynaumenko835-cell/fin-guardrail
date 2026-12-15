@@ -16,6 +16,20 @@ from finguardrail import (
 )
 
 
+def test_public_exports_match_the_050_api_contract():
+    import finguardrail
+
+    assert finguardrail.__all__ == [
+        "SecurityViolation",
+        "MathAuditError",
+        "AgentSecurityPolicy",
+        "FinGuardrail",
+        "SQLiteStore",
+        "get_current_idempotency_key",
+    ]
+    assert all(hasattr(finguardrail, name) for name in finguardrail.__all__)
+
+
 def make_guard(**overrides):
     values = dict(
         max_single_tx_usd=Decimal("100"),
