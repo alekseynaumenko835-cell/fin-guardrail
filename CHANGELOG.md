@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to FinGuard are documented here.
+All notable changes to FinGuardrail are documented here.
 
 ## [Unreleased] — planned 0.4.0
 
@@ -13,7 +13,7 @@ This section describes the merged 0.4.0 release candidate. It is not a published
 - Provider idempotency-key context helper via `get_current_idempotency_key()`.
 - Structured audit events with stable reason codes and namespace-scoped filtering.
 - Reservation and audit-history retention controls, plus dry-run-first SQLite compaction.
-- `finguard` CLI commands for reservations, events, database diagnostics, and reconciliation.
+- `finguardrail` CLI commands for reservations, events, database diagnostics, and reconciliation.
 - Optional LangChain `StructuredTool` and official MCP SDK 2.3+ server-tool adapters.
 - Runnable simulated-payment example and expanded integration, recovery, and concurrency tests.
 - CI coverage for Python 3.9–3.13, linting, coverage reporting, archive-content inspection, and clean wheel/source-distribution installation.
@@ -28,13 +28,13 @@ This section describes the merged 0.4.0 release candidate. It is not a published
 
 ### Security and operational notes
 
-- FinGuard is an application-level guardrail, not a sandbox, reference monitor, or isolation boundary.
+- FinGuardrail is an application-level guardrail, not a sandbox, reference monitor, or isolation boundary.
 - LangChain returns protected tool copies; applications must expose only those copies to agents.
 - MCP protection applies to calls dispatched through the registered protected tool; original function references and alternate routes remain outside that boundary.
 - SQLite coordinates processes on one host, not multiple hosts.
-- Provider-side authorization and idempotency remain necessary. FinGuard cannot guarantee exactly-once execution across a network boundary.
+- Provider-side authorization and idempotency remain necessary. FinGuardrail cannot guarantee exactly-once execution across a network boundary.
 - Exceptions, timeouts, cancellation, or process loss can leave a reservation pending or uncertain. Operators must verify the provider's transaction record before reconciliation.
-- Amounts are interpreted as USD; FinGuard does not perform currency conversion.
+- Amounts are interpreted as USD; FinGuardrail does not perform currency conversion.
 
 ### Compatibility
 
