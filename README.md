@@ -370,6 +370,7 @@ FinGuard is a guardrail library, not a complete payment-security platform.
 - SQLite is single-host only; use a different shared-state backend for multi-machine deployments.
 - The daily budget rolls over at the UTC calendar-day boundary.
 - A successful wrapped call moves its reservation to `committed`.
+- The protected function must await the provider operation and must not return while a payment is still running in a detached/background task. FinGuard commits the reservation when the wrapped function returns; it cannot track side effects that continue after that point. If background execution is required, use a separate durable job workflow with its own reservation, provider idempotency, and reconciliation.
 - If a wrapped call raises or times out, its reservation moves to `uncertain` and continues consuming budget. A process crash can leave a reservation in `pending`.
 - Pending and uncertain reservations are never released automatically. Check the payment provider or external system before reconciling an outcome.
 - Use `guard.list_reservations()` to inspect recent records. Use `guard.reconcile(id, outcome="succeeded")` when the provider confirms execution, or `guard.reconcile(id, outcome="not_executed")` only when you have verified that it did not execute. The latter releases the budget hold and permits reuse of that reservation's idempotency key.
