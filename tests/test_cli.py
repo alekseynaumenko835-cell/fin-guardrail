@@ -136,8 +136,45 @@ def test_cli_rejects_database_with_required_tables_but_no_triggers(
     result = json.loads(capsys.readouterr().out)
     assert result["ok"] is False
     assert result["required_tables_present"] is True
+    assert result["required_columns_valid"] is False
+    assert set(result["missing_columns"]) == {
+        "namespace_policies", "reservations", "idempotency_keys", "audit_events"
+    }
     assert result["required_triggers_valid"] is False
     assert len(result["missing_triggers"]) == 2
+
+
+def test_cli_doctor_detects_missing_columns_in_named_tables(tmp_path, capsys):
+    path = tmp_path / "missing-columns.sqlite3"
+    connection = sqlite3.connect(path)
+    connection.executescript(
+        """
+        CREATE TABLE namespace_policies (
+            namespace TEXT PRIMARY KEY, policy_signature TEXT NOT NULL
+        );
+        CREATE TABLE reservations (
+            id INTEGER PRIMARY KEY, namespace TEXT, amount TEXT,
+            created_at REAL, utc_day TEXT, idempotency_key TEXT
+        );
+        CREATE TABLE idempotency_keys (
+            namespace TEXT, key_hash TEXT, reservation_id INTEGER,
+            created_at REAL
+        );
+        CREATE TABLE audit_events (
+            id INTEGER PRIMARY KEY, namespace TEXT, created_at REAL,
+            event_type TEXT, outcome TEXT, reason_code TEXT,
+            reservation_id INTEGER
+        );
+        """
+    )
+    connection.commit()
+    connection.close()
+
+    assert main(["doctor", "--db", str(path)]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["required_tables_present"] is True
+    assert result["required_columns_valid"] is False
+    assert result["missing_columns"] == {"reservations": ["status"]}
 
 
 def test_cli_migrates_a_known_legacy_database_before_listing(tmp_path, capsys):
