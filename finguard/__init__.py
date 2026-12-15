@@ -311,7 +311,8 @@ class FinGuard:
             record = self._memory_reservations.get(reservation_id)
             if record is None or record["status"] not in allowed_from:
                 raise SecurityViolation(
-                    "Reservation not found or no longer in a reconcilable state"
+                    "Reservation not found or no longer in a reconcilable state",
+                    code="reservation_state_conflict",
                 )
             old_status = record["status"]
             record["status"] = status
@@ -357,7 +358,8 @@ class FinGuard:
                 "The protected function returned, but reservation %s could not "
                 "be marked committed. Treat the external outcome as successful "
                 "and reconcile this reservation before retrying."
-                % reservation_id
+                % reservation_id,
+                code="reservation_state_conflict",
             ) from exc
 
     def list_reservations(self, status=None, limit=100):
