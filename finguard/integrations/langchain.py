@@ -87,7 +87,9 @@ def protect_langchain_tools(guard: FinGuard, tools):
     try:
         original_tools = list(tools)
     except TypeError as exc:
-        raise TypeError("tools must be an iterable of StructuredTool instances") from exc
+        raise TypeError(
+            "tools must be an iterable of StructuredTool instances"
+        ) from exc
 
     names = [getattr(tool, "name", None) for tool in original_tools]
     if any(not isinstance(name, str) or not name for name in names):
