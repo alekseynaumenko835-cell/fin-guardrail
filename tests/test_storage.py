@@ -1773,8 +1773,8 @@ def test_sqlite_opens_database_created_by_published_040(tmp_path):
         separators=(",", ":"),
     )
 
-    # Snapshot the complete 0.4.0 schema, including the indexes and tables
-    # introduced before this package/class rename. No 0.5.0 code creates it.
+    # Snapshot the 0.4.0 tables, indexes, and lifecycle triggers. No 0.5.0
+    # code creates the database before it is opened below.
     connection = sqlite3.connect(path)
     connection.executescript(
         """
@@ -1818,6 +1818,29 @@ def test_sqlite_opens_database_created_by_published_040(tmp_path):
             ON reservations(namespace, created_at);
         CREATE INDEX idx_reservations_namespace_status
             ON reservations(namespace, status, id);
+        CREATE TRIGGER trg_reservations_valid_status_insert
+        BEFORE INSERT ON reservations
+        WHEN NEW.status IS NULL OR NEW.status != 'pending'
+        BEGIN
+            SELECT RAISE(ABORT, 'new reservations must start pending');
+        END;
+        CREATE TRIGGER trg_reservations_valid_status_update
+        BEFORE UPDATE OF status ON reservations
+        WHEN NEW.status IS NULL
+          OR NEW.status NOT IN ('pending', 'committed', 'uncertain', 'released')
+          OR (
+            NEW.status != OLD.status
+            AND NOT (
+                (OLD.status = 'pending'
+                 AND NEW.status IN ('committed', 'uncertain', 'released'))
+                OR
+                (OLD.status = 'uncertain'
+                 AND NEW.status IN ('committed', 'released'))
+            )
+          )
+        BEGIN
+            SELECT RAISE(ABORT, 'invalid reservation status transition');
+        END;
         """
     )
     connection.execute(
