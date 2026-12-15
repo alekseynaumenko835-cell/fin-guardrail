@@ -312,7 +312,9 @@ class SQLiteStore:
             # Timestamp after acquiring the write lock so lock waits cannot
             # make the rate-window or UTC-day decision use stale time.
             now = time.time()
-            utc_day = datetime.now(timezone.utc).date().isoformat()
+            # Derive both fields from one clock reading so a request that
+            # straddles UTC midnight cannot get a mismatched timestamp/day.
+            utc_day = datetime.fromtimestamp(now, timezone.utc).date().isoformat()
 
             configured = connection.execute(
                 "SELECT policy_signature FROM namespace_policies WHERE namespace = ?",
