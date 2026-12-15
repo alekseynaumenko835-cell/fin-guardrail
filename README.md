@@ -12,7 +12,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/alekseynaumenko835-cell/fin-guardrail?style=social)](https://github.com/alekseynaumenko835-cell/fin-guardrail/stargazers)
 
-[Documentation](#quickstart) · [Runnable demo](examples/simulated_payment.py) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md)
+[Documentation](#quickstart) · [Runnable demo](examples/simulated_payment.py) · [Release plan](RELEASE_PLAN.md) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md)
 
 </div>
 
@@ -397,6 +397,8 @@ python -m pytest -q
 The GitHub Actions test workflow runs the test suite on Python 3.9–3.13.
 
 ## Roadmap
+
+The release checklist and current 0.4.0 status are tracked in [RELEASE_PLAN.md](RELEASE_PLAN.md).
 
 - [x] Decimal-based math audit
 - [x] Recipient allowlisting and transaction limits
