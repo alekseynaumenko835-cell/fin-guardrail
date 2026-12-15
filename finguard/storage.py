@@ -544,7 +544,8 @@ class SQLiteStore:
             cursor = connection.execute(
                 """
                 INSERT INTO audit_events
-                    (namespace, created_at, event_type, outcome, reason_code, reservation_id)
+                    (namespace, created_at, event_type, outcome, reason_code,
+                     reservation_id)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 (
