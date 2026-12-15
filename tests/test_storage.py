@@ -1418,6 +1418,50 @@ def test_sqlite_store_rejects_null_persisted_reservation_status(tmp_path):
     with pytest.raises(ValueError, match="invalid status"):
         SQLiteStore(path)
 
+
+def test_sqlite_status_triggers_reject_null_on_nullable_schema(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "nullable-status-schema.sqlite3"
+    connection = sqlite3.connect(path)
+    connection.executescript(
+        """
+        CREATE TABLE namespace_policies (
+            namespace TEXT PRIMARY KEY, policy_signature TEXT NOT NULL
+        );
+        CREATE TABLE reservations (
+            id INTEGER PRIMARY KEY, namespace TEXT, amount TEXT,
+            created_at REAL, utc_day TEXT, idempotency_key TEXT, status TEXT
+        );
+        CREATE TABLE idempotency_keys (
+            namespace TEXT, key_hash TEXT, reservation_id INTEGER, created_at REAL
+        );
+        CREATE TABLE audit_events (
+            id INTEGER PRIMARY KEY, namespace TEXT, created_at REAL,
+            event_type TEXT, outcome TEXT, reason_code TEXT, reservation_id INTEGER
+        );
+        """
+    )
+    connection.commit()
+    connection.close()
+
+    SQLiteStore(path)
+    connection = sqlite3.connect(path)
+    try:
+        with pytest.raises(
+            sqlite3.IntegrityError,
+            match="new reservations must start pending",
+        ):
+            connection.execute(
+                """
+                INSERT INTO reservations
+                    (namespace, amount, created_at, utc_day, status)
+                VALUES ('nullable', '5', 1.0, '2026-12-15', NULL)
+                """
+            )
+    finally:
+        connection.close()
+
 def test_sqlite_store_rejects_partial_schemas_transactionally(
     tmp_path, table, definition
 ):
