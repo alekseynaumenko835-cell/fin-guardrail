@@ -101,6 +101,7 @@ def protect_mcp_tool(
                 return func(*args, **kwargs)
 
         bridge.__signature__ = mcp_signature
+        bridge.__finguard_mcp_bridge__ = True
         protected = guard.protect(bridge)
 
         return server.tool(
