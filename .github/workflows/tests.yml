@@ -22,3 +22,126 @@ jobs:
         run: python -m pip install -e ".[test]"
       - name: Run tests
         run: python -m pytest -q
+
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Ruff
+        run: python -m pip install "ruff>=0.11,<1.0"
+      - name: Run static analysis
+        run: python -m ruff check . --select E,F,I
+
+  build-and-install:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install build frontend
+        run: python -m pip install --upgrade build
+      - name: Build wheel and source distribution
+        run: python -m build
+      - name: Inspect wheel and source-distribution contents
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import tarfile
+          import zipfile
+
+          wheel_path = next(Path("dist").glob("*.whl"))
+          sdist_path = next(Path("dist").glob("*.tar.gz"))
+          with zipfile.ZipFile(wheel_path) as wheel:
+              wheel_names = set(wheel.namelist())
+          with tarfile.open(sdist_path, "r:gz") as sdist:
+              sdist_names = set(sdist.getnames())
+
+          required = ("finguard/__init__.py", "finguard/storage.py", "finguard/cli.py")
+          for name in required:
+              assert name in wheel_names, f"Wheel is missing {name}"
+              assert any(path.endswith("/" + name) for path in sdist_names), (
+                  f"Source distribution is missing {name}"
+              )
+          assert any(path.endswith("/README.md") for path in sdist_names), (
+              "Source distribution is missing README.md"
+          )
+          print(f"Inspected {wheel_path.name}: {len(wheel_names)} entries")
+          print(f"Inspected {sdist_path.name}: {len(sdist_names)} entries")
+          PY
+      - name: Install wheel in a clean virtual environment
+        run: |
+          python -m venv "${{ runner.temp }}/finguard-wheel-venv"
+          "${{ runner.temp }}/finguard-wheel-venv/bin/python" -m pip install dist/*.whl
+      - name: Install source distribution in a clean virtual environment
+        run: |
+          python -m venv "${{ runner.temp }}/finguard-sdist-venv"
+          "${{ runner.temp }}/finguard-sdist-venv/bin/python" -m pip install dist/*.tar.gz
+      - name: Verify wheel and source-distribution installs outside the repository
+        working-directory: ${{ runner.temp }}
+        run: |
+          for env in finguard-wheel-venv finguard-sdist-venv; do
+            "${{ runner.temp }}/$env/bin/python" - <<'PY'
+          from importlib.metadata import version
+          import finguard
+
+          installed_version = version("fin-guardrail")
+          assert installed_version, "Package metadata has no version"
+          assert hasattr(finguard, "FinGuard"), "FinGuard public API is missing"
+          print(f"Installed fin-guardrail {installed_version}")
+          print(f"Imported package from: {finguard.__file__}")
+          PY
+          done
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fin-guardrail-distributions
+          path: dist/
+          if-no-files-found: error
+
+  coverage:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install package and coverage tools
+        run: python -m pip install -e ".[test]" pytest-cov
+      - name: Run tests with coverage
+        run: python -m pytest -q --cov=finguard --cov-report=term-missing --cov-report=xml
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: fin-guardrail-coverage
+          path: coverage.xml
+          if-no-files-found: error
+
+  compatibility:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python-version: "3.11"
+            langchain-core: "0.3.0"
+          - python-version: "3.13"
+            langchain-core: "0.3.0"
+          - python-version: "3.11"
+            langchain-core: "1.9.5"
+          - python-version: "3.13"
+            langchain-core: "1.9.5"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install pinned integration compatibility versions
+        run: |
+          python -m pip install -e .
+          python -m pip install "pytest>=7" "langchain-core==${{ matrix.langchain-core }}" "mcp==2.3.0"
+      - name: Test LangChain and MCP adapters
+        run: python -m pytest -q tests/test_langchain.py tests/test_mcp.py

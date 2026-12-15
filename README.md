@@ -12,7 +12,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/alekseynaumenko835-cell/fin-guardrail?style=social)](https://github.com/alekseynaumenko835-cell/fin-guardrail/stargazers)
 
-[Documentation](#quickstart) · [Examples](#what-it-checks) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md)
+[Documentation](#quickstart) · [Runnable demo](examples/simulated_payment.py) · [Release plan](RELEASE_PLAN.md) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md)
 
 </div>
 
@@ -76,11 +76,53 @@ except SecurityViolation as exc:
     print(f"Blocked by FinGuard: {exc}")
 ```
 
-A repeated idempotency key is rejected. FinGuard consumes the optional `idempotency_key` keyword; it is not forwarded to the wrapped function.
+A repeated active idempotency key is rejected. FinGuard consumes the optional `idempotency_key` keyword; it is not forwarded to the wrapped function.
+Do not declare `idempotency_key` as an explicit parameter on a function passed to `@guard.protect`; that name is reserved for FinGuard. The LangChain and MCP adapters add it to their public tool schemas on FinGuard's behalf.
+
+To pass the same request key to a provider that supports idempotency, read it inside the protected function with `get_current_idempotency_key()`. It is context-local, works across `await`, and is automatically restored after success or failure:
+
+```python
+from finguard import get_current_idempotency_key
+
+@guard.protect
+def send_payment(recipient: str, amount: Decimal):
+    return payment_provider.charge(
+        recipient=recipient,
+        amount=amount,
+        idempotency_key=get_current_idempotency_key(),
+    )
+```
+
+Use the provider's documented key format and keep provider-side idempotency enabled. The helper returns `None` when no key was supplied. The provider must enforce key uniqueness and return the original result for a repeated key; FinGuard's local key ledger cannot guarantee exactly-once execution across a network boundary. Never blindly retry an unknown provider outcome. `ContextVar` values are copied into child async tasks created inside the protected call, so do not pass this context into detached/background work that outlives the call; pass an explicit request key to such work instead.
+
+Policy rejections expose a stable machine-readable `SecurityViolation.code` in addition to the human-readable exception message. Use `exc.code == "daily_budget_exceeded"` in application logic rather than parsing message text. Common codes include `recipient_not_allowed`, `transaction_limit_exceeded`, `daily_budget_exceeded`, `velocity_limit_exceeded`, `duplicate_idempotency_key`, `invalid_recipient`, `invalid_amount`, and `invalid_idempotency_key`. Math audit failures use `math_audit_failed`.
+
+### Run the local demo
+
+The repository includes a self-contained example that simulates a payment provider and demonstrates allowed and blocked operations. It does not connect to a real payment service or move money:
+
+```bash
+python examples/simulated_payment.py
+```
+
+The demo uses a temporary SQLite database, so it can be run repeatedly without leaving state behind.
+
+## Command-line operations
+
+After installing FinGuard, use the `finguard` command to inspect a local SQLite ledger and reconcile reservations:
+
+```bash
+finguard reservations --db ./var/finguard.sqlite3 --namespace payments --status uncertain
+finguard events --db ./var/finguard.sqlite3 --namespace payments --reason-code daily_budget_exceeded
+finguard doctor --db ./var/finguard.sqlite3
+finguard reconcile --db ./var/finguard.sqlite3 --namespace payments 42 --outcome succeeded
+```
+
+The CLI never prints raw idempotency keys. `doctor` opens the database read-only, checks SQLite integrity, required tables and columns, and the expected reservation lifecycle triggers, and does not create a missing database. It reports missing or replaced triggers instead of silently repairing them. Reconciliation is an explicit operator action: use `succeeded` only after confirming execution, and `not_executed` only after confirming that the external operation did not happen. The CLI does not contact a payment provider or determine the external outcome.
 
 ## Persistent state with SQLite
 
-Version 0.3.0 adds an optional SQLite store. By default, FinGuard remains in-memory; pass a file-backed `SQLiteStore` to persist reservations and coordinate processes on the same host.
+The optional SQLite store was introduced in version 0.3.0. By default, reservation state is local to each `FinGuard` instance; pass a file-backed `SQLiteStore` to persist reservations and coordinate processes on the same host.
 
 ~~~python
 from decimal import Decimal
@@ -103,6 +145,139 @@ def send_payment(recipient, amount):
 
 Each worker must use the same database file, namespace, and policy limits to share a budget. SQLite transactions make reservations atomic between local processes. Use a different namespace for an independent budget. SQLite is not a multi-host distributed database; do not use a network filesystem for coordination.
 
+SQLite also installs database triggers that reject invalid reservation status changes, including attempts to rewrite terminal records through direct SQL updates. These triggers enforce the documented lifecycle against accidental or unsupported writes; they are **not a tamper-proof security boundary**. Anyone who can modify the database file or its schema can bypass or remove them. Protect filesystem access, retain provider-side authorization/idempotency, and treat the provider as the source of truth.
+
+## SQLite backup and restore
+
+Treat the SQLite ledger as security-sensitive operational data. Reservation rows contain the original idempotency keys (the CLI hides them, but the database does not); restrict filesystem access and encrypt backups at rest.
+
+For a live database, use SQLite's online backup API instead of copying the database file while the application may be writing to it:
+
+```python
+from pathlib import Path
+import sqlite3
+
+Path("./backups").mkdir(parents=True, exist_ok=True)
+source_uri = Path("./var/finguard.sqlite3").resolve().as_uri() + "?mode=ro"
+source = sqlite3.connect(source_uri, uri=True)
+destination = sqlite3.connect("./backups/finguard.sqlite3")
+try:
+    source.backup(destination)
+    integrity = destination.execute("PRAGMA integrity_check").fetchone()[0]
+    if integrity != "ok":
+        raise RuntimeError(f"Backup integrity check failed: {integrity}")
+finally:
+    destination.close()
+    source.close()
+```
+
+The backup must be treated as one complete database, including reservations, namespace policies, audit events, and the `idempotency_keys` tombstone table. Do not export only the visible reservation rows: that can discard duplicate-key protection.
+
+To restore, stop every process that uses the ledger, preserve the current database for investigation, and restore the complete backup before restarting workers. Then run `finguard doctor --db ./var/finguard.sqlite3` and inspect pending/uncertain reservations. A backup is only a point-in-time snapshot: it may not contain operations performed after it was taken. Before allowing new provider calls after a restore, compare the snapshot with provider-side transaction history and reconcile any operations that occurred after the backup. Never infer that a missing local row means the provider operation did not happen.
+
+Keep backups access-controlled, encrypted, and on a separate failure domain. Test restoration periodically; a backup that has never been restored is not a verified recovery plan.
+
+## LangChain integration
+
+Install the optional integration extra:
+
+```bash
+pip install "fin-guardrail[langchain]"
+```
+
+Wrap an existing LangChain `StructuredTool` without changing the original tool:
+
+```python
+from decimal import Decimal
+
+from langchain_core.tools import StructuredTool
+from finguard import AgentSecurityPolicy, FinGuard
+from finguard.integrations.langchain import protect_langchain_tool, protect_langchain_tools
+
+def send_payment(recipient: str, amount: Decimal) -> str:
+    # Call your payment provider here.
+    return "Payment request submitted"
+
+langchain_tool = StructuredTool.from_function(
+    func=send_payment,
+    name="send_payment",
+    description="Submit a payment to an approved recipient.",
+)
+
+guard = FinGuard(
+    AgentSecurityPolicy(
+        max_single_tx_usd=Decimal("1000"),
+        max_daily_spend_usd=Decimal("5000"),
+        max_tx_per_minute=3,
+        approved_recipients=("approved_vendor",),
+    )
+)
+
+protected_tool = protect_langchain_tool(guard, langchain_tool)
+
+# For multiple tools, prepare the complete agent tool list in one step.
+# Give the agent only this returned list, never the original tools.
+agent_tools = protect_langchain_tools(guard, [langchain_tool])
+
+# Invoke the protected copy, not the original tool.
+result = agent_tools[0].invoke({
+    "recipient": "approved_vendor",
+    "amount": "25.00",
+    "idempotency_key": "invoice-2026-001",
+})
+```
+
+The adapter supports synchronous and asynchronous `StructuredTool` functions. It returns a copy of the original tool with a protected function and an extended argument model, preserving its existing LangChain configuration (including callbacks, error handlers, response format, metadata, and tags). The copy adds an optional `idempotency_key` input consumed by FinGuard; the original tool and its schema are not modified. Calls through the returned tool pass through the same recipient, amount, velocity, budget, reservation, and audit checks as `@guard.protect`.
+
+The adapter currently accepts Pydantic-backed `StructuredTool` instances with named `recipient` and `amount` arguments. Use `protect_langchain_tools(guard, tools)` to prepare a complete agent tool list; it returns protected copies and rejects duplicate tool names. It does not wrap arbitrary LangChain `BaseTool` implementations. **This adapter is not a sandbox or a capability boundary:** it returns a protected copy and cannot revoke references to the original tool, its underlying function, or other code paths that can perform the same action. Keep the original tool and function private to your application and give agents only the protected copy. If an agent can access the original tool or another unguarded payment path, it can bypass FinGuard; the adapter deliberately does not mutate or disable the original. Provider-side authorization and idempotency remain necessary.
+
+## MCP server integration
+
+Install the optional integration extra (Python 3.11+; official MCP SDK v2):
+
+```bash
+pip install "fin-guardrail[mcp]"
+```
+
+Register financial tools through `protect_mcp_tool`. The decorator passes the protected callable to the MCP server's own tool registry, so normal MCP `tools/call` dispatch reaches FinGuard before the function runs:
+
+```python
+from decimal import Decimal
+
+from mcp.server import MCPServer
+from finguard import AgentSecurityPolicy, FinGuard
+from finguard.integrations.mcp import protect_mcp_tool
+
+mcp = MCPServer("Payments")
+guard = FinGuard(
+    AgentSecurityPolicy(
+        max_single_tx_usd=Decimal("1000"),
+        max_daily_spend_usd=Decimal("5000"),
+        max_tx_per_minute=3,
+        approved_recipients=("approved_vendor",),
+    )
+)
+
+@protect_mcp_tool(
+    guard,
+    mcp,
+    name="send_payment",
+    description="Submit a payment to an approved recipient.",
+)
+async def send_payment(recipient: str, amount: int) -> str:
+    # Call your provider here.
+    return "Payment request submitted"
+
+if __name__ == "__main__":
+    # For local development. Use TLS and explicit transport security
+    # configuration when deploying behind a public hostname.
+    mcp.run(transport="streamable-http", host="127.0.0.1", port=8000)
+```
+
+The MCP input schema includes an optional `idempotency_key`; FinGuard consumes it and does not forward it to the original function. Both synchronous and asynchronous tools are supported. The adapter requires named `recipient` and `amount` parameters and the official `mcp` SDK v2 `MCPServer` API.
+
+**Scope matters:** this protects calls routed through the registered MCP tool. It does not intercept other server routes, direct calls to the original function, other MCP servers, or direct provider access. Keep unprotected function references and provider clients private; retain provider-side authorization and idempotency. This is a tool-registration integration, not a sandbox or a complete MCP server firewall.
+
 ## What it checks
 
 | Guardrail | Behavior |
@@ -114,7 +289,7 @@ Each worker must use the same database file, namespace, and policy limits to sha
 | Idempotency key | Rejects a key already reserved in the selected store namespace |
 | Decimal math audit | Compares a claimed amount with an independently supplied expected result |
 
-Amounts are parsed as `Decimal`; zero, negative, NaN, and infinite transaction amounts are rejected.
+Amounts are interpreted as USD because policy limits are denominated in USD. FinGuard does not receive or validate a currency code and does not perform conversion; convert amounts to USD using trusted application logic before calling a protected tool. Amounts are parsed as `Decimal`; zero, negative, NaN, and infinite transaction amounts are rejected.
 
 ### Deterministic math audit
 
@@ -131,15 +306,105 @@ guard.verify_math(
 
 The expected result must come from trusted application logic. FinGuard compares values; it does not independently derive the expected financial calculation.
 
+## Reservation lifecycle and reconciliation
+
+Every protected call creates a reservation before the wrapped function executes.
+
+| Status | Meaning | Counts against daily budget? |
+| --- | --- | --- |
+| `pending` | Reserved; execution has not yet been recorded as complete | Yes |
+| `committed` | Wrapped function returned normally | Yes |
+| `uncertain` | Wrapped function raised; external outcome may be unknown | Yes |
+| `released` | Operator confirmed the operation was not executed | No |
+
+Inspect records and resolve an uncertain operation only after checking the provider:
+
+```python
+# Select a record, then check its status with the payment provider.
+reservation = guard.list_reservations(status="uncertain")[0]
+
+# If the provider confirms execution:
+guard.reconcile(reservation["id"], outcome="succeeded")
+
+# Alternatively, only if the provider confirms no execution:
+# guard.reconcile(reservation["id"], outcome="not_executed")
+```
+
+A process crash may leave a `pending` reservation. It is intentionally treated as a budget hold until reviewed. Reconciliation does not contact a payment provider and does not prove settlement; it records the operator's decision. Keep provider-side idempotency and transaction history as the source of truth. If the application restarts after a timeout or lost response, create a new `FinGuard` with the same SQLite database and namespace, inspect the recovered `pending`/`uncertain` reservation, and check the provider using the stored provider idempotency key. A blind retry with the same FinGuard key is rejected until the reservation is explicitly reconciled; do not choose `not_executed` merely because the response was lost. Repeating the same terminal reconciliation (`succeeded` after `succeeded`, or `not_executed` after `not_executed`) is an idempotent no-op; attempting to switch between those outcomes is rejected.
+
+### Safe history retention
+
+SQLite history can be pruned explicitly after a retention period. The operation is a dry run by default:
+
+```python
+# Preview eligible terminal records older than 90 days.
+preview = guard.prune_history(older_than_days=90)
+
+# Apply only after reviewing the preview.
+result = guard.prune_history(older_than_days=90, dry_run=False)
+```
+
+Only old `committed` and `released` history rows are eligible. `pending` and `uncertain` reservations are never pruned. FinGuard keeps a compact SHA-256 idempotency-key tombstone for committed operations even after their detailed history row is deleted, so pruning does not make a previously used key reusable. These tombstones are retained indefinitely by default; this favors duplicate-execution safety over a strictly bounded database size.
+
+### Reclaiming SQLite disk space
+
+Deleting old history makes pages reusable by SQLite, but it does not necessarily shrink the database file on disk. Inspect reclaimable space first:
+
+```python
+preview = guard.compact_storage()  # read-only estimate
+print(preview)
+```
+
+To rebuild the database file and reclaim unused pages, run this during a quiet maintenance window:
+
+```python
+result = guard.compact_storage(dry_run=False)
+print(result["file_bytes_before"], result["file_bytes_after"])
+```
+
+This runs SQLite `VACUUM`. It may temporarily block other processes using the same database file and waits up to the configured SQLite timeout. Do not run it on every request; schedule it after meaningful history pruning and preferably during low traffic. Compaction preserves active reservations, namespace policies, and idempotency-key tombstones. It does not remove permanent idempotency tombstones, so that ledger can continue growing slowly.
+
+## Audit events and decision history
+
+FinGuard exposes a small structured event journal for reviewing policy decisions and reservation transitions:
+
+```python
+# Newest events for this FinGuard namespace.
+for event in guard.list_events(limit=100):
+    print(event)
+
+# Filter blocked decisions by outcome or exact reason code.
+blocked = guard.list_events(event_type="decision.blocked", outcome="blocked")
+budget_blocks = guard.list_events(reason_code="daily_budget_exceeded")
+```
+
+Events include a timestamp, event type, outcome, a stable reason code where available, and an optional reservation ID. The journal records successful reservation creation, blocked policy decisions, and reservation status changes. It does not record raw recipient names, amounts, idempotency keys, function arguments, or provider responses.
+
+With `SQLiteStore`, events persist in the same database and are isolated by namespace. Without SQLite, they remain in process memory and are lost when the process exits. A blocked-decision event is best-effort: if the audit database itself is unavailable, the original policy exception is preserved rather than replaced by a logging error.
+
+Audit events are retained until explicitly pruned. Preview eligible events older than 365 days, then delete only after review:
+
+```python
+preview = guard.prune_events(older_than_days=365)
+result = guard.prune_events(older_than_days=365, dry_run=False)
+```
+
+Event retention is separate from reservation-history retention. Pruning events does not alter reservations, budget totals, or idempotency-key tombstones. The journal is an operational audit aid, not a tamper-proof or cryptographically signed compliance log; anyone with write access to the SQLite file can alter it.
+
 ## Important limitations
 
-FinGuard **0.3.0 is a guardrail library, not a complete payment-security platform.**
+FinGuard is a guardrail library, not a complete payment-security platform.
 
-- Without `SQLiteStore`, budget, velocity, and idempotency state are process-local and lost on restart.
+- Without `SQLiteStore`, budget, velocity, and idempotency state are local to one `FinGuard` instance. Separate instances do not share state, even in the same process; use one instance per budget or use a shared SQLite store.
 - With `SQLiteStore`, reservations persist and coordinate processes sharing the same local database file.
 - SQLite is single-host only; use a different shared-state backend for multi-machine deployments.
-- The daily budget rolls over at the UTC calendar-day boundary while the process is running.
-- If a wrapped operation raises or times out, its reservation is retained. The external outcome may be unknown; reconcile it before attempting a retry.
+- The daily budget rolls over at the UTC calendar-day boundary.
+- A successful wrapped call moves its reservation to `committed`.
+- The protected function must await the provider operation and must not return while a payment is still running in a detached/background task. FinGuard commits the reservation when the wrapped function returns; it cannot track side effects that continue after that point. If background execution is required, use a separate durable job workflow with its own reservation, provider idempotency, and reconciliation.
+- If a wrapped call raises or times out, its reservation moves to `uncertain` and continues consuming budget. A process crash can leave a reservation in `pending`.
+- Pending and uncertain reservations are never released automatically. Check the payment provider or external system before reconciling an outcome.
+- Use `guard.list_reservations()` to inspect recent records. Use `guard.reconcile(id, outcome="succeeded")` when the provider confirms execution, or `guard.reconcile(id, outcome="not_executed")` only when you have verified that it did not execute. The latter releases the budget hold and permits reuse of that reservation's idempotency key.
+- Reconciliation is an operator decision; FinGuard cannot determine whether an external payment actually settled.
 - The library does not provide authentication, identity verification, provider-side authorization, multi-host distributed locking, transaction settlement, or human approval workflows.
 - Keep provider-side idempotency, authorization, limits, reconciliation, and any required human approval enabled.
 
@@ -164,15 +429,22 @@ The GitHub Actions test workflow runs the test suite on Python 3.9–3.13.
 
 ## Roadmap
 
+The release checklist and current 0.4.0 status are tracked in [RELEASE_PLAN.md](RELEASE_PLAN.md).
+
 - [x] Decimal-based math audit
 - [x] Recipient allowlisting and transaction limits
-- [x] In-process daily budget and velocity reservations
+- [x] Instance-local daily budget and velocity reservations
 - [x] Idempotency-key checks
+- [x] Reservation lifecycle states and manual reconciliation
+- [x] Explicit SQLite history pruning with permanent idempotency tombstones
+- [x] SQLite VACUUM maintenance with dry-run space estimates
 - [x] Sync and async decorators
 - [x] Optional SQLite persistence and same-host cross-process atomic reservations
-- [ ] Native integrations for popular AI-agent tool interfaces
+- [x] Optional LangChain StructuredTool integration
+- [x] Optional MCP Python SDK server-tool integration
+- [ ] Native integrations for other popular AI-agent tool interfaces
 - [ ] Human-in-the-loop approval hooks
-- [ ] Structured audit events and observability
+- [x] Structured audit events, decision reason codes, and explicit event retention
 
 Have an idea or a use case? [Open an issue](https://github.com/alekseynaumenko835-cell/fin-guardrail/issues/new/choose).
 
