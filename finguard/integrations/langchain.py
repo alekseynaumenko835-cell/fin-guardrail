@@ -66,18 +66,14 @@ def protect_langchain_tool(guard: FinGuard, tool):
         guard.protect(original_coroutine) if original_coroutine else None
     )
 
-    return StructuredTool.from_function(
-        func=protected_func,
-        coroutine=protected_coroutine,
-        name=tool.name,
-        description=tool.description,
-        return_direct=tool.return_direct,
-        args_schema=protected_schema,
-        infer_schema=False,
-        response_format=getattr(tool, "response_format", "content"),
-        metadata=getattr(tool, "metadata", None),
-        tags=getattr(tool, "tags", None),
-    )
+    # Copy the existing tool rather than reconstructing it. This preserves
+    # LangChain configuration such as callbacks, error handlers, tags,
+    # metadata, response format, and future model fields.
+    return tool.model_copy(update={
+        "func": protected_func,
+        "coroutine": protected_coroutine,
+        "args_schema": protected_schema,
+    })
 
 
 __all__ = ["protect_langchain_tool"]
