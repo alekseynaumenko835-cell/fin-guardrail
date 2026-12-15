@@ -6,9 +6,9 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from finguard import (
+from finguardrail import (
     AgentSecurityPolicy,
-    FinGuard,
+    FinGuardrail,
     MathAuditError,
     SecurityViolation,
     SQLiteStore,
@@ -24,7 +24,7 @@ def make_guard(**overrides):
         approved_recipients=["vendor"],
     )
     values.update(overrides)
-    return FinGuard(AgentSecurityPolicy(**values))
+    return FinGuardrail(AgentSecurityPolicy(**values))
 
 
 def test_valid_payment_and_budget_reservation():
@@ -332,7 +332,7 @@ def test_provider_success_with_commit_storage_error_keeps_retry_blocked(
         max_tx_per_minute=100,
         approved_recipients=("vendor",),
     )
-    guard = FinGuard(policy, store=store, namespace="commit-error")
+    guard = FinGuardrail(policy, store=store, namespace="commit-error")
     provider_calls = []
 
     @guard.protect
@@ -383,7 +383,7 @@ def test_successful_commit_does_not_depend_on_budget_refresh(tmp_path, monkeypat
         max_tx_per_minute=100,
         approved_recipients=("vendor",),
     )
-    guard = FinGuard(policy, store=store, namespace="commit-refresh")
+    guard = FinGuardrail(policy, store=store, namespace="commit-refresh")
 
     @guard.protect
     def pay(recipient, amount):
@@ -789,7 +789,7 @@ def test_reconcile_same_terminal_outcome_is_idempotent(tmp_path, persistent):
         SQLiteStore(tmp_path / "reconcile-idempotent.sqlite3")
         if persistent else None
     )
-    guard = FinGuard(
+    guard = FinGuardrail(
         AgentSecurityPolicy(
             max_single_tx_usd=Decimal("100"),
             max_daily_spend_usd=Decimal("150"),
@@ -830,7 +830,7 @@ def test_reconcile_release_is_idempotent_and_does_not_double_release(
         SQLiteStore(tmp_path / "reconcile-release.sqlite3")
         if persistent else None
     )
-    guard = FinGuard(
+    guard = FinGuardrail(
         AgentSecurityPolicy(
             max_single_tx_usd=Decimal("100"),
             max_daily_spend_usd=Decimal("150"),
@@ -877,7 +877,7 @@ def test_sqlite_restart_preserves_uncertain_provider_outcome_and_key(tmp_path):
         max_tx_per_minute=100,
         approved_recipients=("vendor",),
     )
-    first_guard = FinGuard(
+    first_guard = FinGuardrail(
         policy,
         store=SQLiteStore(database),
         namespace="provider-restart",
@@ -887,7 +887,7 @@ def test_sqlite_restart_preserves_uncertain_provider_outcome_and_key(tmp_path):
     @first_guard.protect
     def pay(recipient, amount):
         # Simulate the provider accepting the operation, followed by a lost
-        # response. FinGuard must conservatively retain the reservation.
+        # response. FinGuardrail must conservatively retain the reservation.
         provider_seen_keys.append(get_current_idempotency_key())
         raise TimeoutError("provider accepted request but response was lost")
 
@@ -896,8 +896,8 @@ def test_sqlite_restart_preserves_uncertain_provider_outcome_and_key(tmp_path):
 
     assert provider_seen_keys == ["restart-safe-key"]
 
-    # A new application/FinGuard instance must recover the same durable hold.
-    restarted_guard = FinGuard(
+    # A new application/FinGuardrail instance must recover the same durable hold.
+    restarted_guard = FinGuardrail(
         policy,
         store=SQLiteStore(database),
         namespace="provider-restart",
@@ -914,7 +914,7 @@ def test_sqlite_restart_preserves_uncertain_provider_outcome_and_key(tmp_path):
         provider_calls_after_restart.append(get_current_idempotency_key())
         return "unexpected"
 
-    # FinGuard blocks a blind retry before it can reach the provider.
+    # FinGuardrail blocks a blind retry before it can reach the provider.
     with pytest.raises(SecurityViolation) as duplicate:
         retry("vendor", Decimal("20"), idempotency_key="restart-safe-key")
     assert duplicate.value.code == "duplicate_idempotency_key"
@@ -930,9 +930,9 @@ def test_sqlite_restart_preserves_uncertain_provider_outcome_and_key(tmp_path):
 
 
 
-def test_finguard_rejects_non_policy_constructor_input():
+def test_finguardrail_rejects_non_policy_constructor_input():
     with pytest.raises(TypeError, match="AgentSecurityPolicy"):
-        FinGuard({"approved_recipients": ["vendor"]})
+        FinGuardrail({"approved_recipients": ["vendor"]})
 
 
 def test_provider_idempotency_key_recovery_after_verified_non_execution(tmp_path):
@@ -959,7 +959,7 @@ def test_provider_idempotency_key_recovery_after_verified_non_execution(tmp_path
         provider_operations[idempotency_key] = result
         return result
 
-    first_guard = FinGuard(
+    first_guard = FinGuardrail(
         policy,
         store=SQLiteStore(database),
         namespace="provider-retry",
@@ -977,7 +977,7 @@ def test_provider_idempotency_key_recovery_after_verified_non_execution(tmp_path
         )
 
     reservation = first_guard.list_reservations(status="uncertain")[0]
-    restarted_guard = FinGuard(
+    restarted_guard = FinGuardrail(
         policy,
         store=SQLiteStore(database),
         namespace="provider-retry",
@@ -1034,7 +1034,7 @@ def test_provider_success_lost_response_reconciles_without_second_execution(tmp_
         # The provider committed the operation, but its response was lost.
         raise TimeoutError("provider response lost after execution")
 
-    first_guard = FinGuard(
+    first_guard = FinGuardrail(
         policy,
         store=SQLiteStore(database),
         namespace="provider-success",
@@ -1049,7 +1049,7 @@ def test_provider_success_lost_response_reconciles_without_second_execution(tmp_
     with pytest.raises(TimeoutError, match="response lost"):
         charge("vendor", Decimal("20"), idempotency_key="provider-success-key")
 
-    restarted_guard = FinGuard(
+    restarted_guard = FinGuardrail(
         policy,
         store=SQLiteStore(database),
         namespace="provider-success",
@@ -1059,7 +1059,7 @@ def test_provider_success_lost_response_reconciles_without_second_execution(tmp_
     assert uncertain[0]["idempotency_key"] == "provider-success-key"
 
     # The operator queries the provider's idempotency ledger; no second charge
-    # is sent while FinGuard still considers the outcome uncertain.
+    # is sent while FinGuardrail still considers the outcome uncertain.
     provider_result = provider_operations.get(uncertain[0]["idempotency_key"])
     assert provider_result["provider_reference"] == "provider-op-success-001"
     restarted_guard.reconcile(uncertain[0]["id"], outcome="succeeded")
@@ -1101,13 +1101,13 @@ def test_protect_rejects_callable_without_inspectable_signature():
 def test_in_memory_reservation_uses_one_timestamp_for_utc_day(monkeypatch):
     from datetime import datetime, timezone
 
-    import finguard
+    import finguardrail
 
     timestamp = datetime(
         2026, 12, 31, 23, 59, 59, 900000, tzinfo=timezone.utc
     ).timestamp()
-    monkeypatch.setattr(finguard.time, "time", lambda: timestamp)
-    guard = FinGuard(AgentSecurityPolicy(approved_recipients=("vendor",)))
+    monkeypatch.setattr(finguardrail.time, "time", lambda: timestamp)
+    guard = FinGuardrail(AgentSecurityPolicy(approved_recipients=("vendor",)))
 
     @guard.protect
     def pay(recipient, amount):
@@ -1122,9 +1122,9 @@ def test_in_memory_reservation_uses_one_timestamp_for_utc_day(monkeypatch):
 def test_in_memory_daily_spent_refreshes_after_utc_midnight(monkeypatch):
     from datetime import datetime, timezone
 
-    import finguard
+    import finguardrail
 
-    guard = FinGuard(AgentSecurityPolicy(approved_recipients=("vendor",)))
+    guard = FinGuardrail(AgentSecurityPolicy(approved_recipients=("vendor",)))
 
     @guard.protect
     def pay(recipient, amount):
@@ -1138,7 +1138,7 @@ def test_in_memory_daily_spent_refreshes_after_utc_midnight(monkeypatch):
         def now(cls, tz=None):
             return datetime(2027, 1, 1, 0, 0, 1, tzinfo=timezone.utc)
 
-    monkeypatch.setattr(finguard, "datetime", NextDayDateTime)
+    monkeypatch.setattr(finguardrail, "datetime", NextDayDateTime)
     assert guard.daily_spent == Decimal("0")
 
 
@@ -1155,7 +1155,7 @@ def test_sqlite_uncertain_audit_failure_keeps_pending_hold_and_key(tmp_path):
         approved_recipients=("vendor",),
     )
     store = SQLiteStore(database)
-    guard = FinGuard(policy, store=store, namespace="audit-failure")
+    guard = FinGuardrail(policy, store=store, namespace="audit-failure")
     provider_calls = []
 
     connection = sqlite3.connect(database)
@@ -1226,7 +1226,7 @@ def test_sqlite_reconciliation_audit_failure_preserves_pending_hold_and_key(
         approved_recipients=("vendor",),
     )
     store = SQLiteStore(database)
-    guard = FinGuard(policy, store=store, namespace="reconcile-audit-failure")
+    guard = FinGuardrail(policy, store=store, namespace="reconcile-audit-failure")
 
     connection = sqlite3.connect(database)
     connection.execute(
