@@ -40,9 +40,9 @@ These changes are in PR #4, not in the published 0.3.0 package.
 ## 2. Verification evidence
 
 - [x] Latest recorded PR workflow: **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13).
-- [x] Python 3.13 result: **125 passed**.
-- [x] Verified PR head at that run: `6636222e31970fc4fc3e4550ca9e15ae9c59b081`.
-- [ ] Re-run the complete workflow after all remaining changes.
+- [x] Python 3.13 result on the earlier verified run: **125 passed**.
+- [x] Latest verified recovery-test run: `49457369146`, head `ef2577e8e89e4bec480b251490a98344bb41f885`; all 8 jobs successful.
+- [ ] Re-run the complete workflow after all remaining changes (the latest docs-only commit still needs its own green run).
 - [ ] Review final diff for API, compatibility, security and documentation regressions.
 
 Passing CI is evidence that the checked suite passes; it is not proof of production security or external-provider correctness.
@@ -55,9 +55,9 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 - [ ] Test provider success followed by lost response, timeout, cancellation and process termination.
 - [x] Test application restart after a simulated provider-success/lost-response window: the `uncertain` hold and original key survive; a blind retry is blocked before reaching the provider. Provider lookup/reconciliation is still required before deciding the next action.
 - [x] Test reconciliation of uncertain records, including repeated identical and conflicting operator decisions, in memory and SQLite.
-- [ ] Add/verify restart recovery for a process-crash `pending` reservation and document the operator workflow.
-- [ ] Confirm docs require provider-side idempotency for safe retries; do not claim distributed exactly-once execution.
-- [ ] Document a concrete provider-adapter pattern and limitations of `get_current_idempotency_key()`.
+- [x] Verify restart recovery for a process-crash `pending` reservation (the subprocess exits abruptly; the next SQLite-backed instance recovers the hold and original key). The same operator workflow is documented for `pending` and `uncertain` records.
+- [x] Document that provider-side idempotency is mandatory for safe retries; FinGuard does not promise distributed exactly-once execution.
+- [x] Document the provider-adapter pattern and `get_current_idempotency_key()` limitations, including child-task context inheritance and detached-work caveat.
 
 ### P0 — Release quality and compatibility
 
