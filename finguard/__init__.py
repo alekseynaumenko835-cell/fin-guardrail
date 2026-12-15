@@ -351,7 +351,11 @@ class FinGuard:
             raise ValueError("Invalid reservation status")
         if self.store is not None:
             return self.store.list_reservations(self.namespace, status, limit)
-        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
+        if (
+            not isinstance(limit, int)
+            or isinstance(limit, bool)
+            or not 1 <= limit <= 1000
+        ):
             raise ValueError("limit must be an integer between 1 and 1000")
         with self._lock:
             records = sorted(
