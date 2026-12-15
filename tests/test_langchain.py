@@ -4,20 +4,20 @@ from decimal import Decimal
 import pytest
 from langchain_core.tools import StructuredTool
 
-from finguard import (
+from finguardrail import (
     AgentSecurityPolicy,
-    FinGuard,
+    FinGuardrail,
     SecurityViolation,
     get_current_idempotency_key,
 )
-from finguard.integrations.langchain import (
+from finguardrail.integrations.langchain import (
     protect_langchain_tool,
     protect_langchain_tools,
 )
 
 
 def make_guard():
-    return FinGuard(
+    return FinGuardrail(
         AgentSecurityPolicy(
             max_single_tx_usd=Decimal("100"),
             max_daily_spend_usd=Decimal("150"),
@@ -239,7 +239,7 @@ def test_adapter_rejects_invalid_guard_and_non_model_schema():
     tool = StructuredTool.from_function(
         func=pay, name="send_payment", description="Submit a payment."
     )
-    with pytest.raises(TypeError, match="guard must be a FinGuard"):
+    with pytest.raises(TypeError, match="guard must be a FinGuardrail"):
         protect_langchain_tool(object(), tool)
 
     invalid_schema_tool = tool.model_copy(update={"args_schema": dict})
@@ -263,7 +263,7 @@ def test_adapter_rejects_tool_without_callable_implementation():
 
 
 def test_batch_adapter_validates_guard_even_for_empty_tool_list():
-    with pytest.raises(TypeError, match="guard must be a FinGuard"):
+    with pytest.raises(TypeError, match="guard must be a FinGuardrail"):
         protect_langchain_tools(object(), [])
 
 
