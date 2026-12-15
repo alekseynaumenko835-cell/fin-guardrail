@@ -144,7 +144,7 @@ from mcp.server import MCPServer
 from finguard import AgentSecurityPolicy, FinGuard
 from finguard.integrations.mcp import protect_mcp_tool
 
-server = MCPServer("FinGuard stdio integration test", log_level=None)
+server = MCPServer("FinGuard stdio integration test", log_level="ERROR")
 guard = FinGuard(AgentSecurityPolicy(
     max_single_tx_usd=Decimal("100"),
     max_daily_spend_usd=Decimal("150"),
@@ -234,7 +234,7 @@ from mcp.server import MCPServer
 from finguard import AgentSecurityPolicy, FinGuard
 from finguard.integrations.mcp import protect_mcp_tool
 
-server = MCPServer("FinGuard HTTP integration test", log_level=None)
+server = MCPServer("FinGuard HTTP integration test", log_level="ERROR")
 guard = FinGuard(AgentSecurityPolicy(
     max_single_tx_usd=Decimal("100"),
     max_daily_spend_usd=Decimal("150"),
