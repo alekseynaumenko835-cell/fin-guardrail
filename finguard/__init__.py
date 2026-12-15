@@ -121,10 +121,16 @@ class FinGuard:
 
     @property
     def daily_spent(self) -> Decimal:
-        """Return current namespace spend, refreshing persistent state."""
+        """Return current namespace spend, refreshing the UTC day if needed."""
         if self.store is not None:
             return self.store.daily_spent(self.namespace)
-        return self._daily_spent
+        today = datetime.now(timezone.utc).date()
+        with self._lock:
+            if today != self._utc_day:
+                self._utc_day = today
+                self._daily_spent = Decimal("0")
+                self.tx_timestamps = []
+            return self._daily_spent
 
     @daily_spent.setter
     def daily_spent(self, value: Decimal) -> None:
@@ -272,19 +278,20 @@ class FinGuard:
             return reservation_id, value
 
         now = time.monotonic()
-        utc_now = datetime.now(timezone.utc)
+        wall_time = time.time()
+        utc_now = datetime.fromtimestamp(wall_time, timezone.utc)
         today = utc_now.date()
         with self._lock:
             if today != self._utc_day:
                 self._utc_day = today
-                self.daily_spent = Decimal("0")
+                self._daily_spent = Decimal("0")
                 self.tx_timestamps = []
             if key is not None and key in self._idempotency_keys:
                 raise SecurityViolation(
                     "Duplicate idempotency_key",
                     code="duplicate_idempotency_key",
                 )
-            if self.daily_spent + value > self.policy.max_daily_spend_usd:
+            if self._daily_spent + value > self.policy.max_daily_spend_usd:
                 raise SecurityViolation(
                     "Daily spending limit exceeded",
                     code="daily_budget_exceeded",
@@ -301,12 +308,12 @@ class FinGuard:
             self._memory_reservations[reservation_id] = {
                 "id": reservation_id,
                 "amount": value,
-                "created_at": time.time(),
+                "created_at": wall_time,
                 "utc_day": today.isoformat(),
                 "idempotency_key": key,
                 "status": "pending",
             }
-            self.daily_spent += value
+            self._daily_spent += value
             self.tx_timestamps.append(now)
             if key is not None:
                 self._idempotency_keys.add(key)
@@ -358,7 +365,7 @@ class FinGuard:
             self._next_event_id += 1
             if status == "released":
                 if record["utc_day"] == datetime.now(timezone.utc).date().isoformat():
-                    self.daily_spent -= record["amount"]
+                    self._daily_spent -= record["amount"]
                 key = record["idempotency_key"]
                 if key is not None:
                     self._idempotency_keys.discard(key)
