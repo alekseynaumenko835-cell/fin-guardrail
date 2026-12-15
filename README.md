@@ -12,7 +12,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/alekseynaumenko835-cell/fin-guardrail?style=social)](https://github.com/alekseynaumenko835-cell/fin-guardrail/stargazers)
 
-[Documentation](#quickstart) · [Runnable demo](examples/simulated_payment.py) · [Release plan](RELEASE_PLAN.md) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md)
+[Documentation](#quickstart) · [Runnable demo](examples/simulated_payment.py) · [0.5.0 release plan](RELEASE_PLAN_0.5.0.md) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md)
 
 </div>
 
@@ -37,6 +37,19 @@ flowchart LR
 ```
 
 The model proposes. Your application defines the policy. FinGuardrail enforces the configured checks before the wrapped function is called.
+
+## Migration from 0.4.0
+
+Version 0.5.0 intentionally renames the public Python API and command-line executable. The PyPI distribution remains `fin-guardrail`, so the install command does not change.
+
+| 0.4.0 | 0.5.0 |
+|---|---|
+| `from finguard import FinGuard` | `from finguardrail import FinGuardrail` |
+| `from finguard import AgentSecurityPolicy` | `from finguardrail import AgentSecurityPolicy` |
+| `finguard reservations ...` | `fin-guardrail reservations ...` |
+| `finguard events ...` | `fin-guardrail events ...` |
+
+Update imports and scripts when upgrading. The old `finguard` import package and `finguard` executable are not provided as compatibility aliases in 0.5.0. The SQLite schema and reservation data format are unchanged by this rename; nevertheless, back up your ledger before upgrading and verify it with `fin-guardrail doctor --db PATH` after installation.
 
 ## Quickstart
 
