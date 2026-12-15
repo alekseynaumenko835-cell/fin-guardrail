@@ -113,6 +113,19 @@ def test_policy_rejects_invalid_limits():
         )
 
 
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("max_single_tx_usd", True),
+        ("max_daily_spend_usd", False),
+        ("max_tx_per_minute", True),
+    ],
+)
+def test_policy_rejects_boolean_limits(field, value):
+    with pytest.raises(ValidationError, match="boolean values"):
+        make_guard(**{field: value})
+
+
 def test_async_function_is_supported():
     guard = make_guard()
 
