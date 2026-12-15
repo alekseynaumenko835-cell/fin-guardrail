@@ -340,9 +340,28 @@ class FinGuard:
             self.tx_timestamps.append(now)
             if key is not None:
                 self._idempotency_keys.add(key)
-        self._record_event(
-            "reservation.created", "allowed", reservation_id=reservation_id
-        )
+            # Keep the in-memory reservation and its creation event atomic.
+            # If audit recording fails, roll back the hold before the provider
+            # can be called; otherwise an orphan pending reservation remains.
+            event_count = len(self._memory_events)
+            next_event_id = self._next_event_id
+            try:
+                self._record_event(
+                    "reservation.created", "allowed",
+                    reservation_id=reservation_id
+                )
+            except Exception:
+                self._memory_reservations.pop(reservation_id, None)
+                self._daily_spent -= value
+                if self.tx_timestamps and self.tx_timestamps[-1] == now:
+                    self.tx_timestamps.pop()
+                if key is not None:
+                    self._idempotency_keys.discard(key)
+                del self._memory_events[event_count:]
+                self._next_event_id = next_event_id
+                if self._next_reservation_id == reservation_id + 1:
+                    self._next_reservation_id = reservation_id
+                raise
         return reservation_id, value
 
     def _set_reservation_status(self, reservation_id, status):
