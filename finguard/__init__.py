@@ -298,10 +298,11 @@ class FinGuard:
         )
         return reservation_id, value
 
-    def _set_reservation_status(self, reservation_id, status, allowed_from):
+    def _set_reservation_status(self, reservation_id, status):
+        allowed_from = SQLiteStore.ALLOWED_TRANSITIONS[status]
         if self.store is not None:
             record = self.store.set_status(
-                self.namespace, reservation_id, status, allowed_from
+                self.namespace, reservation_id, status
             )
             self.daily_spent = self.store.daily_spent(self.namespace)
             return record
@@ -341,7 +342,7 @@ class FinGuard:
         # fails. The persisted pending state remains a conservative budget hold.
         try:
             return self._set_reservation_status(
-                reservation_id, "uncertain", ("pending",)
+                reservation_id, "uncertain"
             )
         except Exception:
             return None
@@ -349,7 +350,7 @@ class FinGuard:
     def _mark_committed(self, reservation_id):
         try:
             return self._set_reservation_status(
-                reservation_id, "committed", ("pending",)
+                reservation_id, "committed"
             )
         except Exception as exc:
             raise SecurityViolation(
@@ -394,7 +395,7 @@ class FinGuard:
         else:
             raise ValueError("outcome must be 'succeeded' or 'not_executed'")
         return self._set_reservation_status(
-            reservation_id, target, self._RECONCILABLE_STATUSES
+            reservation_id, target
         )
 
     def prune_history(self, older_than_days=90, dry_run=True):
