@@ -497,13 +497,17 @@ def test_in_memory_audit_failure_rolls_back_reservation(monkeypatch):
 
     monkeypatch.setattr(guard, "_record_event", fail_creation_event)
 
+    provider_calls = []
+
     @guard.protect
     def pay(recipient, amount):
-        pytest.fail("provider must not be called when reservation audit fails")
+        provider_calls.append(amount)
+        return "ok"
 
     with pytest.raises(RuntimeError, match="audit storage unavailable"):
         pay("vendor", Decimal("5"), idempotency_key="retry-after-audit-failure")
 
+    assert provider_calls == []
     assert guard.list_reservations() == []
     assert guard.daily_spent == Decimal("0")
     assert guard.tx_timestamps == []
