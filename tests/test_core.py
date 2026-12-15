@@ -1272,7 +1272,7 @@ def test_sqlite_reconciliation_audit_failure_preserves_pending_hold_and_key(
     @guard.protect
     def blind_retry(recipient, amount):
         provider_calls.append(get_current_idempotency_key())
-        return "must not execute"
+        return "executed after verified release"
 
     with pytest.raises(SecurityViolation) as blocked:
         blind_retry(
