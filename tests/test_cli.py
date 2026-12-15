@@ -4,7 +4,7 @@ import sqlite3
 import pytest
 
 from finguard.cli import main
-from finguard.storage import SQLiteStore
+from finguard.storage import SecurityViolation, SQLiteStore
 
 
 def _make_db(path):
@@ -175,7 +175,7 @@ def test_cli_migrates_a_known_legacy_database_before_listing(tmp_path, capsys):
     assert records[0]["idempotency_key_present"] is True
 
     migrated = SQLiteStore(path)
-    with pytest.raises(Exception, match="Duplicate idempotency_key"):
+    with pytest.raises(SecurityViolation, match="Duplicate idempotency_key"):
         migrated.reserve_with_id(
             "payments", "1", "legacy-key", "100", 10, "legacy-policy"
         )
