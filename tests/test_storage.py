@@ -406,3 +406,50 @@ def test_sqlite_compaction_requires_persistent_store_and_validates_flag(tmp_path
     )
     with pytest.raises(ValueError, match="bool"):
         persistent.compact_storage(dry_run=1)
+
+
+def test_sqlite_audit_events_persist_and_filter_by_type_and_outcome(tmp_path):
+    path = str(tmp_path / "audit.sqlite3")
+    store = SQLiteStore(path)
+    guard = FinGuard(make_policy(daily="50"), store=store, namespace="audit")
+
+    @guard.protect
+    def pay(recipient, amount):
+        return True
+
+    pay("vendor", Decimal("5"))
+    with pytest.raises(SecurityViolation):
+        pay("not-approved", Decimal("2"))
+
+    recreated = FinGuard(
+        make_policy(daily="50"), store=SQLiteStore(path), namespace="audit"
+    )
+    events = recreated.list_events()
+    assert [event["event_type"] for event in events] == [
+        "decision.blocked",
+        "reservation.status_changed",
+        "reservation.created",
+    ]
+    assert events[0]["reason_code"] == "recipient_not_allowed"
+    assert events[1]["reason_code"] == "wrapped_call_returned"
+    assert recreated.list_events(outcome="blocked") == [events[0]]
+    assert recreated.list_events(event_type="reservation.created") == [events[2]]
+    assert all(event["reservation_id"] is None
+               for event in events if event["event_type"] == "decision.blocked")
+
+
+def test_sqlite_audit_events_are_isolated_by_namespace_and_bounded(tmp_path):
+    path = str(tmp_path / "audit-namespaces.sqlite3")
+    store = SQLiteStore(path)
+    first = FinGuard(make_policy(), store=store, namespace="first")
+    second = FinGuard(make_policy(), store=store, namespace="second")
+
+    store.record_event("first", "decision.blocked", "blocked", "test_reason")
+    store.record_event("first", "decision.blocked", "blocked", "test_reason")
+    store.record_event("second", "decision.blocked", "blocked", "other_reason")
+
+    assert len(first.list_events(limit=1)) == 1
+    assert first.list_events()[0]["reason_code"] == "test_reason"
+    assert len(second.list_events()) == 1
+    with pytest.raises(ValueError, match="limit"):
+        first.list_events(limit=1001)
