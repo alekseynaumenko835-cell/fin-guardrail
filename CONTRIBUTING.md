@@ -1,4 +1,4 @@
-# Contributing to FinGuard
+# Contributing to FinGuardrail
 
 Thanks for considering a contribution. Security-sensitive code benefits from careful, reviewable changes.
 
@@ -10,7 +10,7 @@ Thanks for considering a contribution. Security-sensitive code benefits from car
 
 ## Local setup
 
-FinGuard supports Python 3.9+.
+FinGuardrail supports Python 3.9+.
 
 ```bash
 git clone https://github.com/alekseynaumenko835-cell/fin-guardrail.git
