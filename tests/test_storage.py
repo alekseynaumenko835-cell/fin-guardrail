@@ -61,6 +61,12 @@ def _process_rate_limited_reservation(args):
     except SecurityViolation:
         return False
 
+
+def _process_open_legacy_store(path):
+    store = SQLiteStore(path)
+    records = store.list_reservations("legacy-startup")
+    return [record["status"] for record in records]
+
 def test_sqlite_state_survives_guard_recreation(tmp_path):
     path = str(tmp_path / "finguard.sqlite3")
     first = FinGuard(make_policy(), store=SQLiteStore(path))
@@ -912,6 +918,84 @@ def test_legacy_sqlite_migration_is_repeatable_and_preserves_key_tombstones(tmp_
     # predicate must now allow key reuse only after an explicit release.
     assert "status != 'released'" in index_sql
 
+
+
+def test_sqlite_legacy_migration_is_serialized_across_process_startup(tmp_path):
+    import sqlite3
+    from datetime import datetime, timezone
+
+    path = str(tmp_path / "concurrent-legacy.sqlite3")
+    connection = sqlite3.connect(path)
+    connection.executescript(
+        """
+        CREATE TABLE namespace_policies (
+            namespace TEXT PRIMARY KEY,
+            policy_signature TEXT NOT NULL
+        );
+        CREATE TABLE reservations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            namespace TEXT NOT NULL,
+            amount TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            utc_day TEXT NOT NULL,
+            idempotency_key TEXT
+        );
+        CREATE TABLE idempotency_keys (
+            namespace TEXT NOT NULL,
+            key_hash TEXT NOT NULL,
+            reservation_id INTEGER NOT NULL,
+            created_at REAL NOT NULL,
+            PRIMARY KEY(namespace, key_hash)
+        );
+        CREATE TABLE audit_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            namespace TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            event_type TEXT NOT NULL,
+            outcome TEXT NOT NULL,
+            reason_code TEXT,
+            reservation_id INTEGER
+        );
+        CREATE UNIQUE INDEX idx_reservations_namespace_key
+        ON reservations(namespace, idempotency_key)
+        WHERE idempotency_key IS NOT NULL;
+        """
+    )
+    connection.execute(
+        """
+        INSERT INTO reservations
+            (namespace, amount, created_at, utc_day, idempotency_key)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (
+            "legacy-startup",
+            "12.50",
+            time.time(),
+            datetime.now(timezone.utc).date().isoformat(),
+            "concurrent-legacy-key",
+        ),
+    )
+    connection.commit()
+    connection.close()
+
+    # Every process races to initialize the same legacy file. BEGIN IMMEDIATE
+    # must serialize the schema migration and preserve the original reservation.
+    with ProcessPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(_process_open_legacy_store, [path] * 8))
+
+    assert results == [["committed"]] * 8
+
+    connection = sqlite3.connect(path)
+    columns = {
+        row[1] for row in connection.execute("PRAGMA table_info(reservations)")
+    }
+    tombstones = connection.execute(
+        "SELECT COUNT(*) FROM idempotency_keys WHERE namespace = ?",
+        ("legacy-startup",),
+    ).fetchone()[0]
+    connection.close()
+    assert "status" in columns
+    assert tombstones == 1
 
 def test_sqlite_rejections_expose_stable_security_codes(tmp_path):
     guard = FinGuard(
