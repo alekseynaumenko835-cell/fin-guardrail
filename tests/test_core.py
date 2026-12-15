@@ -366,6 +366,9 @@ def test_provider_success_with_commit_storage_error_keeps_retry_blocked(
     assert duplicate.value.code == "duplicate_idempotency_key"
     assert provider_calls == ["provider-accepted"]
 
+    # Stop fault injection before exercising the operator recovery path.
+    monkeypatch.setattr(store, "set_status", original_set_status)
+
     # A provider-confirmed success can safely resolve either observed state.
     resolved = guard.reconcile(record["id"], outcome="succeeded")
     assert resolved["status"] == "committed"
