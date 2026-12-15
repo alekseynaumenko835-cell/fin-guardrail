@@ -29,6 +29,21 @@ def _process_reservation(args):
         return False
 
 
+
+def _process_duplicate_key(args):
+    path, _number = args
+    guard = FinGuard(make_policy(daily="100"), store=SQLiteStore(path))
+
+    @guard.protect
+    def pay(recipient, amount):
+        return True
+
+    try:
+        return pay("vendor", Decimal("10"), idempotency_key="same-cross-process-key")
+    except SecurityViolation:
+        return False
+
+
 def test_sqlite_state_survives_guard_recreation(tmp_path):
     path = str(tmp_path / "finguard.sqlite3")
     first = FinGuard(make_policy(), store=SQLiteStore(path))
@@ -548,3 +563,20 @@ def test_sqlite_reservation_rolls_back_when_audit_insert_fails(tmp_path):
     assert reservations == 0
     assert keys == 0
     assert guard.daily_spent == Decimal("0")
+
+
+
+def test_sqlite_idempotency_is_atomic_across_processes(tmp_path):
+    path = str(tmp_path / "duplicate-processes.sqlite3")
+    with ProcessPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(
+            _process_duplicate_key,
+            [(path, index) for index in range(8)],
+        ))
+
+    assert sum(results) == 1
+    guard = FinGuard(make_policy(daily="100"), store=SQLiteStore(path))
+    records = guard.list_reservations()
+    assert len(records) == 1
+    assert records[0]["status"] == "committed"
+    assert guard.daily_spent == Decimal("10")
