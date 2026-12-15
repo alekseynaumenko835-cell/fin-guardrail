@@ -780,8 +780,9 @@ def test_sqlite_commit_write_failure_keeps_reservation_and_blocks_retry(tmp_path
 
     with pytest.raises(
         SecurityViolation, match="Treat the external outcome as successful"
-    ):
+    ) as caught:
         pay("vendor", Decimal("12.50"), idempotency_key="commit-failure-key")
+    assert caught.value.code == "reservation_state_conflict"
 
     assert calls == ["provider-success"]
     pending = guard.list_reservations(status="pending")
