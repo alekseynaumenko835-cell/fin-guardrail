@@ -1851,9 +1851,14 @@ def test_sqlite_opens_database_created_by_published_040(tmp_path):
         """
         INSERT INTO reservations
             (id, namespace, amount, created_at, utc_day, idempotency_key, status)
-        VALUES (41, 'default', '12.50', ?, ?, ?, 'committed')
+        VALUES (41, 'default', '12.50', ?, ?, ?, 'pending')
         """,
         (created_at, utc_day, key),
+    )
+    # The 0.4.0 lifecycle trigger requires creation as pending, then a valid
+    # transition to committed, exactly as the production reservation flow does.
+    connection.execute(
+        "UPDATE reservations SET status = 'committed' WHERE id = 41"
     )
     connection.execute(
         "INSERT INTO idempotency_keys VALUES (?, ?, ?, ?)",
