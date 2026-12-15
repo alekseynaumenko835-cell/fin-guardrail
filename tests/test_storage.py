@@ -453,3 +453,32 @@ def test_sqlite_audit_events_are_isolated_by_namespace_and_bounded(tmp_path):
     assert len(second.list_events()) == 1
     with pytest.raises(ValueError, match="limit"):
         first.list_events(limit=1001)
+
+
+def test_sqlite_audit_event_pruning_is_explicit_and_validated(tmp_path):
+    from datetime import datetime, timedelta, timezone
+
+    path = str(tmp_path / "audit-prune.sqlite3")
+    store = SQLiteStore(path)
+    guard = FinGuard(make_policy(), store=store, namespace="audit-prune")
+    store.record_event("audit-prune", "decision.blocked", "blocked", "old_reason")
+    store.record_event("audit-prune", "decision.blocked", "blocked", "keep_reason")
+
+    import sqlite3
+    connection = sqlite3.connect(path)
+    old_time = (datetime.now(timezone.utc) - timedelta(days=400)).timestamp()
+    connection.execute(
+        "UPDATE audit_events SET created_at = ? WHERE reason_code = ?",
+        (old_time, "old_reason"),
+    )
+    connection.commit()
+    connection.close()
+
+    preview = guard.prune_events(older_than_days=365)
+    assert preview == {"eligible": 1, "deleted": 0, "dry_run": True}
+    result = guard.prune_events(older_than_days=365, dry_run=False)
+    assert result == {"eligible": 1, "deleted": 1, "dry_run": False}
+    assert [event["reason_code"] for event in guard.list_events()] == ["keep_reason"]
+
+    with pytest.raises(ValueError, match="positive integer"):
+        guard.prune_events(older_than_days=0)
