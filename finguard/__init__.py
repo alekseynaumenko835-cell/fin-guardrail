@@ -17,6 +17,9 @@ from .storage import SecurityViolation, SQLiteStore
 class MathAuditError(SecurityViolation):
     """Raised when claimed financial math differs from deterministic math."""
 
+    def __init__(self, message):
+        super().__init__(message, code="math_audit_failed")
+
 
 class AgentSecurityPolicy(BaseModel):
     """Immutable limits applied by a FinGuard instance."""
@@ -115,9 +118,15 @@ class FinGuard:
         try:
             result = value if isinstance(value, Decimal) else Decimal(str(value))
         except (InvalidOperation, TypeError, ValueError):
-            raise SecurityViolation("%s must be a valid decimal amount" % label)
+            raise SecurityViolation(
+                "%s must be a valid decimal amount" % label,
+                code="invalid_amount",
+            )
         if not result.is_finite():
-            raise SecurityViolation("%s must be finite" % label)
+            raise SecurityViolation(
+                "%s must be finite" % label,
+                code="invalid_amount",
+            )
         return result
 
     def verify_math(
@@ -130,7 +139,10 @@ class FinGuard:
         claimed = self._as_decimal(llm_claimed_amount, "llm_claimed_amount")
         allowed = self._as_decimal(tolerance, "tolerance")
         if allowed < 0:
-            raise SecurityViolation("tolerance cannot be negative")
+            raise SecurityViolation(
+                "tolerance cannot be negative",
+                code="invalid_tolerance",
+            )
         if abs(expected - claimed) > allowed:
             raise MathAuditError(
                 "Math audit failed: deterministic result %s, claimed result %s"
@@ -167,26 +179,8 @@ class FinGuard:
 
     @staticmethod
     def _decision_reason_code(exc):
-        message = str(exc).lower()
-        if "unauthorized recipient" in message:
-            return "recipient_not_allowed"
-        if "single transaction limit" in message:
-            return "transaction_limit_exceeded"
-        if "daily spending limit" in message:
-            return "daily_budget_exceeded"
-        if "rate limit" in message:
-            return "velocity_limit_exceeded"
-        if "duplicate idempotency_key" in message:
-            return "duplicate_idempotency_key"
-        if "policy mismatch" in message:
-            return "policy_mismatch"
-        if "idempotency_key" in message:
-            return "invalid_idempotency_key"
-        if "recipient" in message:
-            return "invalid_recipient"
-        if "amount" in message:
-            return "invalid_amount"
-        return "security_policy_rejected"
+        """Return the stable machine-readable code carried by the exception."""
+        return getattr(exc, "code", "security_policy_rejected")
 
     def list_events(self, event_type=None, outcome=None, limit=100,
                     reason_code=None):
@@ -216,18 +210,29 @@ class FinGuard:
                  idempotency_key: Optional[str]):
         value = self._as_decimal(amount, "amount")
         if value <= 0:
-            raise SecurityViolation("amount must be greater than zero")
+            raise SecurityViolation(
+                "amount must be greater than zero", code="invalid_amount"
+            )
         if not isinstance(recipient, str) or not recipient.strip():
-            raise SecurityViolation("recipient must be a non-empty string")
+            raise SecurityViolation(
+                "recipient must be a non-empty string", code="invalid_recipient"
+            )
         key = idempotency_key
         if key is not None and (not isinstance(key, str) or not key.strip()):
-            raise SecurityViolation("idempotency_key must be a non-empty string")
+            raise SecurityViolation(
+                "idempotency_key must be a non-empty string",
+                code="invalid_idempotency_key",
+            )
         if recipient not in self.policy.approved_recipients:
-            raise SecurityViolation("Blocked unauthorized recipient: %s" % recipient)
+            raise SecurityViolation(
+                "Blocked unauthorized recipient: %s" % recipient,
+                code="recipient_not_allowed",
+            )
         if value > self.policy.max_single_tx_usd:
             raise SecurityViolation(
                 "Amount %s exceeds single transaction limit %s"
-                % (value, self.policy.max_single_tx_usd)
+                % (value, self.policy.max_single_tx_usd),
+                code="transaction_limit_exceeded",
             )
 
         if self.store is not None:
@@ -258,13 +263,22 @@ class FinGuard:
                 self.daily_spent = Decimal("0")
                 self.tx_timestamps = []
             if key is not None and key in self._idempotency_keys:
-                raise SecurityViolation("Duplicate idempotency_key")
+                raise SecurityViolation(
+                    "Duplicate idempotency_key",
+                    code="duplicate_idempotency_key",
+                )
             if self.daily_spent + value > self.policy.max_daily_spend_usd:
-                raise SecurityViolation("Daily spending limit exceeded")
+                raise SecurityViolation(
+                    "Daily spending limit exceeded",
+                    code="daily_budget_exceeded",
+                )
             self.tx_timestamps = [stamp for stamp in self.tx_timestamps
                                   if now - stamp < 60]
             if len(self.tx_timestamps) >= self.policy.max_tx_per_minute:
-                raise SecurityViolation("Rate limit exceeded")
+                raise SecurityViolation(
+                    "Rate limit exceeded",
+                    code="velocity_limit_exceeded",
+                )
             reservation_id = self._next_reservation_id
             self._next_reservation_id += 1
             self._memory_reservations[reservation_id] = {
