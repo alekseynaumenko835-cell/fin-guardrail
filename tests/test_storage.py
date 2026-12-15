@@ -1562,3 +1562,27 @@ def test_sqlite_policy_signature_ignores_recipient_order(tmp_path):
 
     second_payment("vendor_b", Decimal("10"))
     assert second.daily_spent == Decimal("20")
+
+
+def test_sqlite_reservation_uses_one_timestamp_for_utc_day(
+    tmp_path, monkeypatch
+):
+    from datetime import datetime, timezone
+
+    from finguard import storage as storage_module
+
+    path = tmp_path / "utc-midnight.sqlite3"
+    store = SQLiteStore(path)
+    before_midnight = datetime(
+        2026, 12, 31, 23, 59, 59, 900000, tzinfo=timezone.utc
+    ).timestamp()
+    monkeypatch.setattr(storage_module.time, "time", lambda: before_midnight)
+
+    reservation_id, _ = store.reserve_with_id(
+        "midnight", "5", None, "100", 10, "policy-v1"
+    )
+    record = store.list_reservations("midnight")[0]
+
+    assert record["id"] == reservation_id
+    assert record["created_at"] == before_midnight
+    assert record["utc_day"] == "2026-12-31"
