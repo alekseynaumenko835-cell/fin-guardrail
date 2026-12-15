@@ -46,6 +46,32 @@ jobs:
         run: python -m pip install --upgrade build
       - name: Build wheel and source distribution
         run: python -m build
+      - name: Inspect wheel and source-distribution contents
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import tarfile
+          import zipfile
+
+          wheel_path = next(Path("dist").glob("*.whl"))
+          sdist_path = next(Path("dist").glob("*.tar.gz"))
+          with zipfile.ZipFile(wheel_path) as wheel:
+              wheel_names = set(wheel.namelist())
+          with tarfile.open(sdist_path, "r:gz") as sdist:
+              sdist_names = set(sdist.getnames())
+
+          required = ("finguard/__init__.py", "finguard/storage.py", "finguard/cli.py")
+          for name in required:
+              assert name in wheel_names, f"Wheel is missing {name}"
+              assert any(path.endswith("/" + name) for path in sdist_names), (
+                  f"Source distribution is missing {name}"
+              )
+          assert any(path.endswith("/README.md") for path in sdist_names), (
+              "Source distribution is missing README.md"
+          )
+          print(f"Inspected {wheel_path.name}: {len(wheel_names)} entries")
+          print(f"Inspected {sdist_path.name}: {len(sdist_names)} entries")
+          PY
       - name: Install wheel in a clean virtual environment
         run: |
           python -m venv "${{ runner.temp }}/finguard-wheel-venv"
