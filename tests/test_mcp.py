@@ -172,7 +172,9 @@ if __name__ == "__main__":
     async def exercise_client():
         async with Client(parameters) as client:
             tools = await client.list_tools()
-            payment_tool = next(tool for tool in tools.tools if tool.name == "send_payment")
+            payment_tool = next(
+                tool for tool in tools.tools if tool.name == "send_payment"
+            )
             assert "idempotency_key" in payment_tool.inputSchema["properties"]
 
             approved = await client.call_tool(
