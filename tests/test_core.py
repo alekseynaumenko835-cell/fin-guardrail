@@ -412,3 +412,58 @@ def test_audit_events_can_filter_by_reason_code():
 def test_audit_event_filter_preserves_positional_limit_compatibility():
     guard = make_guard()
     assert guard.list_events(None, None, 1) == []
+
+
+@pytest.mark.parametrize(
+    "amount,expected_code",
+    [("0", "invalid_amount"), ("NaN", "invalid_amount")],
+)
+def test_security_violations_expose_stable_error_codes(amount, expected_code):
+    guard = make_guard()
+
+    @guard.protect
+    def pay(recipient, amount):
+        raise AssertionError("blocked operation must not execute")
+
+    with pytest.raises(SecurityViolation) as caught:
+        pay("vendor", Decimal(amount))
+    assert caught.value.code == expected_code
+
+
+def test_policy_rejection_codes_are_stable_and_not_message_parsed():
+    guard = make_guard()
+
+    @guard.protect
+    def pay(recipient, amount):
+        return "must not run"
+
+    with pytest.raises(SecurityViolation) as caught:
+        pay("unapproved-recipient", Decimal("1"))
+
+    assert caught.value.code == "recipient_not_allowed"
+    event = guard.list_events(event_type="decision.blocked")[0]
+    assert event["reason_code"] == caught.value.code
+
+
+def test_duplicate_and_budget_violations_have_stable_codes():
+    guard = make_guard(max_daily_spend_usd=Decimal("10"))
+
+    @guard.protect
+    def pay(recipient, amount):
+        return "ok"
+
+    pay("vendor", Decimal("10"), idempotency_key="stable-key")
+    with pytest.raises(SecurityViolation) as duplicate:
+        pay("vendor", Decimal("1"), idempotency_key="stable-key")
+    assert duplicate.value.code == "duplicate_idempotency_key"
+
+    with pytest.raises(SecurityViolation) as budget:
+        pay("vendor", Decimal("1"))
+    assert budget.value.code == "daily_budget_exceeded"
+
+
+def test_math_audit_error_has_stable_code():
+    guard = make_guard()
+    with pytest.raises(MathAuditError) as caught:
+        guard.verify_math(Decimal("10"), Decimal("11"))
+    assert caught.value.code == "math_audit_failed"
