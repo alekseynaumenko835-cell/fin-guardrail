@@ -161,3 +161,24 @@ jobs:
           python -m pip install "pytest>=7" "langchain-core==${{ matrix.langchain-core }}" "mcp==2.3.0"
       - name: Test LangChain and MCP adapters
         run: python -m pytest -q tests/test_langchain.py tests/test_mcp.py
+
+  upgrade-compatibility:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install published FinGuard 0.4.0 into an isolated target
+        run: |
+          python -m pip install --target "${{ runner.temp }}/fin-guardrail-040" "fin-guardrail==0.4.0"
+      - name: Create a real 0.4.0 SQLite ledger
+        env:
+          PYTHONPATH: ${{ runner.temp }}/fin-guardrail-040
+        run: |
+          python tests/compatibility/create_040_database.py "${{ runner.temp }}/fin-guardrail-040.sqlite3"
+      - name: Install the 0.5.0 candidate
+        run: python -m pip install -e .
+      - name: Verify the 0.4.0 ledger with 0.5.0
+        run: |
+          python tests/compatibility/verify_040_database.py "${{ runner.temp }}/fin-guardrail-040.sqlite3"
