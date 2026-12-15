@@ -4,7 +4,12 @@ from decimal import Decimal
 import pytest
 from langchain_core.tools import StructuredTool
 
-from finguard import AgentSecurityPolicy, FinGuard, SecurityViolation
+from finguard import (
+    AgentSecurityPolicy,
+    FinGuard,
+    SecurityViolation,
+    get_current_idempotency_key,
+)
 from finguard.integrations.langchain import (
     protect_langchain_tool,
     protect_langchain_tools,
@@ -26,7 +31,7 @@ def test_sync_structured_tool_is_guarded_and_accepts_idempotency_key():
     calls = []
 
     def pay(recipient: str, amount: Decimal) -> str:
-        calls.append((recipient, amount))
+        calls.append((recipient, amount, get_current_idempotency_key()))
         return "payment submitted"
 
     original = StructuredTool.from_function(
@@ -48,7 +53,7 @@ def test_sync_structured_tool_is_guarded_and_accepts_idempotency_key():
         "amount": "25.00",
         "idempotency_key": "invoice-001",
     }) == "payment submitted"
-    assert calls == [("approved_vendor", Decimal("25.00"))]
+    assert calls == [("approved_vendor", Decimal("25.00"), "invoice-001")]
     assert "idempotency_key" in protected.args_schema.model_fields
     assert "idempotency_key" not in original.args_schema.model_fields
     assert protected.args_schema is not original_schema
