@@ -205,3 +205,130 @@ if __name__ == "__main__":
 
     asyncio.run(exercise_client())
     assert marker.read_text(encoding="utf-8").splitlines() == ["called"]
+
+
+def test_streamable_http_client_round_trip_and_server_disconnect(tmp_path):
+    """Exercise MCP over HTTP and verify a dead server fails closed."""
+    import socket
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    try:
+        from mcp import Client
+    except ImportError:
+        pytest.skip("MCP SDK v2 is optional")
+
+    project_root = Path(__file__).resolve().parents[1]
+    marker = tmp_path / "http_provider_calls.txt"
+    server_script = tmp_path / "http_server.py"
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+
+    server_script.write_text(
+        f'''
+from pathlib import Path
+from decimal import Decimal
+from mcp.server import MCPServer
+from finguard import AgentSecurityPolicy, FinGuard
+from finguard.integrations.mcp import protect_mcp_tool
+
+server = MCPServer("FinGuard HTTP integration test", log_level=None)
+guard = FinGuard(AgentSecurityPolicy(
+    max_single_tx_usd=Decimal("100"),
+    max_daily_spend_usd=Decimal("150"),
+    max_tx_per_minute=5,
+    approved_recipients=("approved_vendor",),
+))
+
+@protect_mcp_tool(guard, server, name="send_payment")
+def send_payment(recipient: str, amount: int) -> str:
+    with Path({str(marker)!r}).open("a", encoding="utf-8") as stream:
+        stream.write("called\\n")
+    return "submitted"
+
+if __name__ == "__main__":
+    server.run(
+        transport="streamable-http",
+        host="127.0.0.1",
+        port={port},
+        json_response=True,
+    )
+''',
+        encoding="utf-8",
+    )
+    process = subprocess.Popen(
+        [sys.executable, str(server_script)],
+        cwd=str(project_root),
+        env={**__import__("os").environ, "PYTHONPATH": str(project_root)},
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    url = f"http://127.0.0.1:{port}/mcp"
+
+    async def exercise_http():
+        try:
+            deadline = asyncio.get_running_loop().time() + 15
+            last_error = None
+            while asyncio.get_running_loop().time() < deadline:
+                if process.poll() is not None:
+                    raise RuntimeError("MCP HTTP server exited during startup")
+                try:
+                    async with Client(url) as client:
+                        tools = await client.list_tools()
+                        payment_tool = next(
+                            tool for tool in tools.tools
+                            if tool.name == "send_payment"
+                        )
+                        assert "idempotency_key" in payment_tool.inputSchema["properties"]
+
+                        approved = await client.call_tool(
+                            "send_payment",
+                            {
+                                "recipient": "approved_vendor",
+                                "amount": 25,
+                                "idempotency_key": "http-invoice-001",
+                            },
+                        )
+                        assert not approved.isError
+
+                        duplicate = await client.call_tool(
+                            "send_payment",
+                            {
+                                "recipient": "approved_vendor",
+                                "amount": 25,
+                                "idempotency_key": "http-invoice-001",
+                            },
+                        )
+                        assert duplicate.isError
+
+                        blocked = await client.call_tool(
+                            "send_payment",
+                            {"recipient": "unlisted_vendor", "amount": 10},
+                        )
+                        assert blocked.isError
+                    break
+                except (OSError, Exception) as exc:
+                    last_error = exc
+                    await asyncio.sleep(0.1)
+            else:
+                raise AssertionError(
+                    f"MCP HTTP server did not become ready: {last_error!r}"
+                )
+
+            process.terminate()
+            process.wait(timeout=5)
+
+            with pytest.raises(Exception):
+                async with Client(url) as disconnected_client:
+                    await asyncio.wait_for(
+                        disconnected_client.list_tools(), timeout=5
+                    )
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=5)
+
+    asyncio.run(exercise_http())
+    assert marker.read_text(encoding="utf-8").splitlines() == ["called"]
