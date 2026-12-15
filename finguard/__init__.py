@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 from functools import wraps
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from .storage import SQLiteStore, SecurityViolation
 
@@ -27,6 +27,18 @@ class AgentSecurityPolicy(BaseModel):
     max_daily_spend_usd: Decimal = Decimal("5000.00")
     max_tx_per_minute: int = 3
     approved_recipients: Tuple[str, ...]
+
+    @field_validator(
+        "max_single_tx_usd", "max_daily_spend_usd", "max_tx_per_minute",
+        mode="before",
+    )
+    @classmethod
+    def reject_boolean_limits(cls, value):
+        # bool is an int subclass in Python; accepting True as a limit of 1
+        # is almost certainly a configuration mistake.
+        if isinstance(value, bool):
+            raise ValueError("boolean values are not valid policy limits")
+        return value
 
     @model_validator(mode="after")
     def validate_policy(self):
