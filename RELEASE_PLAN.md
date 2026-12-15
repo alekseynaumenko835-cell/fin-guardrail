@@ -51,10 +51,11 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 
 ### P0 — External-provider recovery and idempotency
 
-- [ ] Audit every path from reservation creation through provider call to local commit.
+- [ ] Audit every path from reservation creation through provider call to local commit; current tests cover timeout, async cancellation, lost response across restart and reconciliation, but the full path audit remains open.
 - [ ] Test provider success followed by lost response, timeout, cancellation and process termination.
-- [ ] Test application restart and retry using the same provider idempotency key.
-- [ ] Test reconciliation of pending/uncertain records, including repeated and conflicting operator decisions.
+- [x] Test application restart after a simulated provider-success/lost-response window: the `uncertain` hold and original key survive; a blind retry is blocked before reaching the provider. Provider lookup/reconciliation is still required before deciding the next action.
+- [x] Test reconciliation of uncertain records, including repeated identical and conflicting operator decisions, in memory and SQLite.
+- [ ] Add/verify restart recovery for a process-crash `pending` reservation and document the operator workflow.
 - [ ] Confirm docs require provider-side idempotency for safe retries; do not claim distributed exactly-once execution.
 - [ ] Document a concrete provider-adapter pattern and limitations of `get_current_idempotency_key()`.
 
