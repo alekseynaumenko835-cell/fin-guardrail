@@ -52,9 +52,9 @@ The published 0.4.0 distribution remains immutable. No tag, GitHub Release, merg
 - [x] Python 3.9–3.13 matrix passed on commit `028dab3944c9afdbe07c7be32b69965f431a0af7`.
 - [x] Ruff, coverage, LangChain/MCP compatibility jobs passed on that commit.
 - [x] Wheel and sdist build/install passed on that commit.
-- [ ] Verify explicit archive assertions excluding legacy package and CLI on the updated workflow.
+- [x] Verify explicit archive assertions excluding the legacy package and CLI; the updated workflow passed on commit `c718d8a8863b04ae258fa5897cc4fd1cf6784f7b`.
 - [ ] Run fresh full CI on the final candidate commit.
-- [ ] Review exact 0.4.0 database fixture against the published schema; core storage implementation is unchanged apart from package/class naming.
+- [x] Add a regression test that opens a database built with the published 0.4.0 schema and verifies preserved spend, reservation, audit history, and idempotency behavior in 0.5.0. CI is running on the candidate commit.
 
 ## Phase 5 — Release candidate and publication gates
 
