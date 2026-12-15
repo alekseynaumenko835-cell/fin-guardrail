@@ -38,7 +38,7 @@ class SQLiteStore:
     REQUIRED_TRIGGER_FRAGMENTS = {
         "trg_reservations_valid_status_insert": (
             "NEW.status IS NULL",
-            "WHEN NEW.status != 'pending'",
+            "NEW.status != 'pending'",
             "RAISE(ABORT, 'new reservations must start pending')",
         ),
         "trg_reservations_valid_status_update": (
