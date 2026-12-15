@@ -1,6 +1,6 @@
 # FinGuardrail 0.5.0 Release Plan
 
-Status: IMPLEMENTATION COMPLETE; FINAL AUDIT IN PROGRESS.
+Status: IMPLEMENTATION COMPLETE; candidate CI green on `6ffdb702edb436a0effd65bb48162a485de1a6ff`; registry namespace verification remains the release blocker.
 
 ## Release objective
 
@@ -41,7 +41,7 @@ The published 0.4.0 distribution remains immutable. No tag, GitHub Release, merg
 - [x] Update README and release-plan link.
 - [x] Correct historical 0.4.0 changelog and release-note status.
 - [x] Update SECURITY and CONTRIBUTING product references.
-- [ ] Complete repository-wide historical-reference review.
+- [x] Review release-facing documentation and active source/test files for old branding; remaining `FinGuard`/`finguard` references are confined to the archived 0.4.0 release record and explicit migration instructions.
 - [ ] Add final 0.5.0 release notes after API and namespace verification.
 - [x] Document that this remains an application-level guardrail, not a sandbox or provider authorization system.
 
@@ -53,15 +53,15 @@ The published 0.4.0 distribution remains immutable. No tag, GitHub Release, merg
 - [x] Ruff, coverage, LangChain/MCP compatibility jobs passed on that commit.
 - [x] Wheel and sdist build/install passed on that commit.
 - [x] Verify explicit archive assertions excluding the legacy package and CLI; the updated workflow passed on commit `c718d8a8863b04ae258fa5897cc4fd1cf6784f7b`.
-- [ ] Run fresh full CI on the final candidate commit.
-- [x] Add a regression test that opens a database built with the published 0.4.0 schema and verifies preserved spend, reservation, audit history, and idempotency behavior in 0.5.0. CI is running on the candidate commit.
+- [x] Full CI passed on candidate commit `6ffdb702edb436a0effd65bb48162a485de1a6ff` (12/12 jobs).
+- [x] Add a regression test that opens a database built with the published 0.4.0 schema and verifies preserved spend, reservation, audit history, and idempotency behavior in 0.5.0; the test passed in full CI.
 
 ## Phase 5 — Release candidate and publication gates
 
 - [x] Open draft PR #6 against main.
 - [ ] Review complete final diff for API, compatibility, security, and documentation regressions.
 - [ ] Obtain conclusive canonical import namespace confirmation.
-- [ ] Require fresh green CI on the final candidate commit.
+- [x] Require fresh green CI on the final candidate commit; latest candidate CI passed 12/12 jobs.
 - [ ] Prepare final release notes and migration guide.
 - [ ] Obtain separate explicit approval before creating tag `v0.5.0` and GitHub Release.
 - [ ] Obtain separate explicit approval before publishing to PyPI.
