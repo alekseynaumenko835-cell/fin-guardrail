@@ -694,3 +694,64 @@ def test_reconcile_release_is_idempotent_and_does_not_double_release(
         "vendor", Decimal("12"), idempotency_key="reconcile-release-key"
     ) == "ok"
     assert guard.daily_spent == Decimal("12")
+
+
+
+def test_sqlite_restart_preserves_uncertain_provider_outcome_and_key(tmp_path):
+    database = tmp_path / "provider-restart.sqlite3"
+    policy = AgentSecurityPolicy(
+        max_single_tx_usd=Decimal("100"),
+        max_daily_spend_usd=Decimal("150"),
+        max_tx_per_minute=100,
+        approved_recipients=("vendor",),
+    )
+    first_guard = FinGuard(
+        policy,
+        store=SQLiteStore(database),
+        namespace="provider-restart",
+    )
+    provider_seen_keys = []
+
+    @first_guard.protect
+    def pay(recipient, amount):
+        # Simulate the provider accepting the operation, followed by a lost
+        # response. FinGuard must conservatively retain the reservation.
+        provider_seen_keys.append(get_current_idempotency_key())
+        raise TimeoutError("provider accepted request but response was lost")
+
+    with pytest.raises(TimeoutError, match="response was lost"):
+        pay("vendor", Decimal("20"), idempotency_key="restart-safe-key")
+
+    assert provider_seen_keys == ["restart-safe-key"]
+
+    # A new application/FinGuard instance must recover the same durable hold.
+    restarted_guard = FinGuard(
+        policy,
+        store=SQLiteStore(database),
+        namespace="provider-restart",
+    )
+    recovered = restarted_guard.list_reservations(status="uncertain")
+    assert len(recovered) == 1
+    assert recovered[0]["idempotency_key"] == "restart-safe-key"
+    assert restarted_guard.daily_spent == Decimal("20")
+
+    provider_calls_after_restart = []
+
+    @restarted_guard.protect
+    def retry(recipient, amount):
+        provider_calls_after_restart.append(get_current_idempotency_key())
+        return "unexpected"
+
+    # FinGuard blocks a blind retry before it can reach the provider.
+    with pytest.raises(SecurityViolation) as duplicate:
+        retry("vendor", Decimal("20"), idempotency_key="restart-safe-key")
+    assert duplicate.value.code == "duplicate_idempotency_key"
+    assert provider_calls_after_restart == []
+
+    # After an authoritative provider lookup confirms execution, reconciliation
+    # commits the hold and the key remains permanently unavailable.
+    restarted_guard.reconcile(recovered[0]["id"], outcome="succeeded")
+    with pytest.raises(SecurityViolation) as still_duplicate:
+        retry("vendor", Decimal("20"), idempotency_key="restart-safe-key")
+    assert still_duplicate.value.code == "duplicate_idempotency_key"
+    assert restarted_guard.daily_spent == Decimal("20")
