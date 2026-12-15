@@ -2,18 +2,18 @@
 
 Living checklist for the hardening release after 0.3.0.
 
-> **Status (2026-12-15): NOT READY TO RELEASE.** Work is on draft PR #4, branch `hardening/0.4.0-core-audit`. PR is open and unmerged. `main` is unchanged. Package metadata is now set to `0.4.0` on the draft candidate branch; no 0.4.0 artifact has been approved or published.
+> **Status (2026-12-15): CANDIDATE VERIFIED; AWAITING MAINTAINER RELEASE APPROVAL.** Work remains on draft PR #4, branch `hardening/0.4.0-core-audit`. PR is open and unmerged. `main` is unchanged. Package metadata is `0.4.0`; CI-built artifacts passed archive inspection and clean installation. Nothing has been tagged or published.
 
 ## Release dashboard
 
 | Area | Current state | Remaining gate |
 |---|---|---|
-| Core policy and reservations | Implemented on PR branch | Final API and edge-case sign-off |
-| SQLite persistence and recovery | Provider-path audit completed on current branch; failure-boundary tests and recovery docs reviewed | Final API/compatibility sign-off on 0.4.0 candidate |
-| Agent integrations | LangChain and MCP adapters implemented and tested | Final compatibility and boundary sign-off |
-| Audit and operations | Events, CLI, doctor, retention and compaction implemented | Final operator-workflow and backup review |
-| CI and packaging | Workflow `49475695496` (CI #284) passed 12/12 on 0.4.0 candidate head `acd6bda40112bf4a0a1c8c4e9b14f594bbc5fd1a`; 190 tests passed, 92% coverage (853 statements, 65 missed). Python 3.9–3.13, compatibility matrix, lint, wheel + sdist build, and separate clean-environment installation/import of both artifacts passed. | Inspect archive contents and rerun CI after any candidate changes |
-| Versioning and publication | Draft changelog added; package remains 0.3.0 | Final approval, version bump, artifact verification, tag and publish |
+| Core policy and reservations | Implemented and reviewed; 190-test suite green on 0.4.0 candidate | Maintainer approval to release |
+| SQLite persistence and recovery | Provider-path audit and failure-boundary tests completed; recovery docs reviewed | Maintainer approval to release |
+| Agent integrations | LangChain/MCP adapter boundaries reviewed; pinned compatibility matrix green | Maintainer approval to release |
+| Audit and operations | CLI, read-only doctor, retention, compaction, backup/restore and reconciliation reviewed | Maintainer approval to release |
+| CI and packaging | Workflow `49475855503` (CI #286) passed 12/12 on head `4a393c6e707f4b6183b84763c3c4e0113d73b2b6`; 190 tests passed, 92% coverage (853 statements, 65 missed). Python 3.9–3.13, compatibility matrix, lint, archive inspection, wheel + sdist build and clean installs passed. | Any further candidate change requires fresh CI |
+| Versioning and publication | Changelog draft and 0.4.0 candidate metadata/artifacts verified; no tag or PyPI publish | Explicit maintainer approval, then controlled tag and publish |
 
 ## 1. Completed on the release-candidate branch
 
@@ -90,9 +90,9 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 ### P0 — Release quality and compatibility
 
 - [x] Complete static review of public API/error-code stability and optional dependency behavior: exported symbols, stable error-code tests, sync/async wrappers, positional/keyword-only/default binding, context-local idempotency keys, adapter schemas and lazy optional imports were inspected. CI exercises Python 3.9–3.13 and the current LangChain/MCP dependency versions.
-- [ ] Final compatibility/API stability sign-off on the final release candidate remains open.
+- [x] Final compatibility/API stability sign-off on the 0.4.0 candidate: public exports, signatures, reserved idempotency-key behavior, stable error codes, sync/async wrappers, optional dependency boundaries, CLI commands and adapter schemas reviewed; Python 3.9–3.13 and the pinned LangChain/MCP matrix passed. No breaking API change was found in the reviewed public surface.
 - [x] Confirm the expanded LangChain range (`langchain-core>=0.3.0,<2.0.0`) using the pinned compatibility matrix; constrain Pydantic to v2 (`pydantic>=2.0.0,<3.0.0`) and verify both adapters against Pydantic 2.14.4.
-- [ ] Run the complete suite and inspect coverage on the final candidate.
+- [x] Run the complete suite and inspect coverage on the 0.4.0 candidate: 190 passed; 92% coverage (853 statements, 65 missed) on CI #286.
 - [x] Review CLI behavior, read-only doctor and migration compatibility; document SQLite online backup/restore, sensitive ledger handling and point-in-time reconciliation, with a backup-integrity regression test.
 - [x] Review security-boundary documentation and adapter behavior: LangChain returns protected copies and MCP protects registered dispatch only; direct provider routes, original tool references, database write access and multi-host limits are explicitly outside the boundary. README and SECURITY guidance state these limitations. This is a scope/documentation review, not a formal security audit.
 
@@ -102,7 +102,7 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 
 - [x] Add a changelog draft with user-visible changes, migration notes and limitations (`CHANGELOG.md`; explicitly marked Unreleased).
 - [x] Set `pyproject.toml` to `0.4.0` on the draft candidate branch after completing the provider-recovery audit and reviewing the current compatibility matrix. This is candidate metadata only; it is not a release or publication.
-- [ ] Build wheel and source distribution; inspect contents and install both in a clean environment.
+- [x] Build wheel and source distribution; inspect required package files in both archives; install each into a separate clean environment and verify package metadata plus `finguard.FinGuard` import. CI #286 passed.
 - [ ] Obtain maintainer approval to mark PR #4 ready and merge it. Do not merge without explicit approval.
 - [ ] After merge approval, create the `v0.4.0` tag/release and release notes.
 - [ ] Publish to PyPI only after verifying tag, artifacts and publishing workflow.
@@ -121,7 +121,7 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 
 0.4.0 is release-ready only when every P0 item is complete, final-candidate CI is green, package artifacts install cleanly, limitations are documented, and the maintainer explicitly approves merge and publication.
 
-**Current decision: NOT READY.** The branch contains substantial implementation and passing CI, but provider-recovery audit, final compatibility sign-off, and final-candidate verification remain open.
+**Current decision: CANDIDATE VERIFIED — NOT PUBLISHED.** All technical P0 candidate checks are complete on the current branch. Release execution remains gated on explicit maintainer approval to mark PR #4 ready/merge, create the tag, and publish to PyPI.
 
 - [x] Candidate head `fa4c5638717a1064ac07b49404542f1a4c8fe4e6` passed workflow `49473655819` (CI #271); **12/12 jobs successful**. Coverage reports **189 passed, 92% total coverage** (846 statements, 65 missed). Python 3.9–3.13, lint, clean wheel build/install, and the pinned LangChain Core 0.3.0/1.9.5 × Python 3.11/3.13 compatibility matrix with MCP SDK 2.3.0 passed. This candidate includes the reconciliation-audit fault-injection regression test, proving a failed release audit cannot free the budget hold or idempotency key.
 
@@ -143,3 +143,5 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 - [x] Began the `0.4.0` candidate on branch `hardening/0.4.0-core-audit` by setting package metadata to `0.4.0` in commit `2dcd68ebca2c26a55874ef8c23631c62066ffe60`. This commit requires its own fresh CI run; wheel/sdist inspection and clean installation are still outstanding. PR #4 remains Draft and no tag, merge, or PyPI publication has occurred.
 
 - [x] Candidate head `acd6bda40112bf4a0a1c8c4e9b14f594bbc5fd1a` passed workflow `49475695496` (CI #284); **12/12 jobs successful**. The final candidate metadata is `0.4.0`; 190 tests passed, coverage is 92% (853 statements, 65 missed), and Python 3.9–3.13, compatibility matrix, lint, wheel build, sdist build, wheel clean-install/import, and sdist clean-install/import all passed. Both distributions installed as `fin-guardrail 0.4.0` outside the repository. Archive-content inspection remains open.
+
+- [x] Final candidate workflow `49475855503` (CI #286) passed **12/12 jobs** on head `4a393c6e707f4b6183b84763c3c4e0113d73b2b6`. This run inspected wheel and sdist contents, installed both in separate clean virtual environments, verified `fin-guardrail 0.4.0` metadata and `finguard.FinGuard` import, and passed lint, Python 3.9–3.13, the LangChain/MCP matrix, and coverage (**190 passed; 92%, 853 statements, 65 missed**).
