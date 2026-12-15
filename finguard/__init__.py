@@ -258,7 +258,7 @@ class FinGuard:
                     "max_single_tx_usd": str(self.policy.max_single_tx_usd),
                     "max_daily_spend_usd": str(self.policy.max_daily_spend_usd),
                     "max_tx_per_minute": self.policy.max_tx_per_minute,
-                    "approved_recipients": list(self.policy.approved_recipients),
+                    "approved_recipients": sorted(self.policy.approved_recipients),
                 },
                 sort_keys=True,
                 separators=(",", ":"),
