@@ -120,7 +120,9 @@ def test_cli_rejects_blank_namespace_before_opening_database(tmp_path):
     assert not (tmp_path / "not-created.sqlite3").exists()
 
 
-def test_cli_reports_database_operation_errors_cleanly(tmp_path, capsys):
+def test_cli_rejects_database_with_required_tables_but_no_triggers(
+    tmp_path, capsys
+):
     path = tmp_path / "incomplete.sqlite3"
     connection = sqlite3.connect(path)
     for table in (
@@ -131,7 +133,11 @@ def test_cli_reports_database_operation_errors_cleanly(tmp_path, capsys):
     connection.close()
 
     assert main(["events", "--db", str(path)]) == 1
-    assert "database operation failed" in capsys.readouterr().err
+    result = json.loads(capsys.readouterr().out)
+    assert result["ok"] is False
+    assert result["required_tables_present"] is True
+    assert result["required_triggers_valid"] is False
+    assert len(result["missing_triggers"]) == 2
 
 
 def test_cli_migrates_a_known_legacy_database_before_listing(tmp_path, capsys):
