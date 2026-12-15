@@ -1610,7 +1610,9 @@ def test_sqlite_store_rejects_invalid_daily_limits(tmp_path, max_daily_spend):
 @pytest.mark.parametrize("rate_limit", [True, False, 0, -1, 1.5, "3"])
 def test_sqlite_store_rejects_invalid_rate_limits(tmp_path, rate_limit):
     store = SQLiteStore(tmp_path / "invalid-rate-limit.sqlite3")
-    with pytest.raises(ValueError, match="max_tx_per_minute must be a positive integer"):
+    with pytest.raises(
+        ValueError, match="max_tx_per_minute must be a positive integer"
+    ):
         store.reserve_with_id(
             "payments", "1", None, "100", rate_limit, "policy-v1"
         )
