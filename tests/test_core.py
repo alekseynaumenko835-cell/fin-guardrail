@@ -483,6 +483,38 @@ def test_async_failure_marks_reservation_uncertain():
     assert guard.list_reservations()[0]["status"] == "uncertain"
 
 
+def test_in_memory_audit_failure_rolls_back_reservation(monkeypatch):
+    guard = make_guard()
+    original_record_event = guard._record_event
+
+    def fail_creation_event(event_type, outcome, reason_code=None,
+                            reservation_id=None):
+        if event_type == "reservation.created":
+            raise RuntimeError("audit storage unavailable")
+        return original_record_event(
+            event_type, outcome, reason_code, reservation_id
+        )
+
+    monkeypatch.setattr(guard, "_record_event", fail_creation_event)
+
+    @guard.protect
+    def pay(recipient, amount):
+        pytest.fail("provider must not be called when reservation audit fails")
+
+    with pytest.raises(RuntimeError, match="audit storage unavailable"):
+        pay("vendor", Decimal("5"), idempotency_key="retry-after-audit-failure")
+
+    assert guard.list_reservations() == []
+    assert guard.daily_spent == Decimal("0")
+    assert guard.tx_timestamps == []
+    assert guard.list_events() == []
+
+    monkeypatch.setattr(guard, "_record_event", original_record_event)
+    assert pay("vendor", Decimal("5"),
+               idempotency_key="retry-after-audit-failure") is None
+    assert guard.list_reservations()[0]["status"] == "committed"
+
+
 def test_audit_events_record_allowed_blocked_and_status_transitions():
     guard = make_guard()
 
