@@ -755,3 +755,9 @@ def test_sqlite_restart_preserves_uncertain_provider_outcome_and_key(tmp_path):
         retry("vendor", Decimal("20"), idempotency_key="restart-safe-key")
     assert still_duplicate.value.code == "duplicate_idempotency_key"
     assert restarted_guard.daily_spent == Decimal("20")
+
+
+
+def test_finguard_rejects_non_policy_constructor_input():
+    with pytest.raises(TypeError, match="AgentSecurityPolicy"):
+        FinGuard({"approved_recipients": ["vendor"]})
