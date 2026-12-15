@@ -515,7 +515,7 @@ def test_in_memory_audit_failure_rolls_back_reservation(monkeypatch):
 
     monkeypatch.setattr(guard, "_record_event", original_record_event)
     assert pay("vendor", Decimal("5"),
-               idempotency_key="retry-after-audit-failure") is None
+               idempotency_key="retry-after-audit-failure") == "ok"
     assert guard.list_reservations()[0]["status"] == "committed"
 
 
