@@ -329,3 +329,21 @@ def test_audit_event_limit_is_validated():
     guard = make_guard()
     with pytest.raises(ValueError, match="limit"):
         guard.list_events(limit=0)
+
+
+
+def test_audit_events_can_filter_by_reason_code():
+    guard = make_guard()
+
+    @guard.protect
+    def pay(recipient, amount):
+        return "ok"
+
+    pay("vendor", Decimal("10"))
+    with pytest.raises(SecurityViolation):
+        pay("unapproved-recipient", Decimal("1"))
+
+    blocked = guard.list_events(reason_code="recipient_not_allowed")
+    assert len(blocked) == 1
+    assert blocked[0]["event_type"] == "decision.blocked"
+    assert guard.list_events(reason_code="unknown_reason") == []
