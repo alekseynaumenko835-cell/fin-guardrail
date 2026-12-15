@@ -48,12 +48,17 @@ jobs:
         run: python -m build
       - name: Install wheel in a clean virtual environment
         run: |
-          python -m venv "${{ runner.temp }}/finguard-venv"
-          "${{ runner.temp }}/finguard-venv/bin/python" -m pip install dist/*.whl
-      - name: Verify installed package outside the repository
+          python -m venv "${{ runner.temp }}/finguard-wheel-venv"
+          "${{ runner.temp }}/finguard-wheel-venv/bin/python" -m pip install dist/*.whl
+      - name: Install source distribution in a clean virtual environment
+        run: |
+          python -m venv "${{ runner.temp }}/finguard-sdist-venv"
+          "${{ runner.temp }}/finguard-sdist-venv/bin/python" -m pip install dist/*.tar.gz
+      - name: Verify wheel and source-distribution installs outside the repository
         working-directory: ${{ runner.temp }}
         run: |
-          "${{ runner.temp }}/finguard-venv/bin/python" - <<'PY'
+          for env in finguard-wheel-venv finguard-sdist-venv; do
+            "${{ runner.temp }}/$env/bin/python" - <<'PY'
           from importlib.metadata import version
           import finguard
 
@@ -63,6 +68,7 @@ jobs:
           print(f"Installed fin-guardrail {installed_version}")
           print(f"Imported package from: {finguard.__file__}")
           PY
+          done
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
