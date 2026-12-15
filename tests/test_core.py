@@ -214,6 +214,20 @@ def test_protect_rejects_generator_functions():
         guard.protect(async_pay)
 
 
+def test_protect_marks_lazy_results_uncertain_instead_of_committing():
+    guard = make_guard()
+
+    @guard.protect
+    def pay(recipient, amount):
+        return (value for value in (amount,))
+
+    with pytest.raises(TypeError, match="return eagerly"):
+        pay("vendor", Decimal("10"))
+
+    assert guard.list_reservations()[0]["status"] == "uncertain"
+    assert guard.daily_spent == Decimal("10")
+
+
 def test_async_protect_supports_keyword_only_parameters():
     guard = make_guard()
 
