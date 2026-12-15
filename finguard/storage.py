@@ -66,6 +66,25 @@ class SQLiteStore:
                 )
                 """
             )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS audit_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    namespace TEXT NOT NULL,
+                    created_at REAL NOT NULL,
+                    event_type TEXT NOT NULL,
+                    outcome TEXT NOT NULL,
+                    reason_code TEXT,
+                    reservation_id INTEGER
+                )
+                """
+            )
+            connection.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_audit_events_namespace_time
+                ON audit_events(namespace, id)
+                """
+            )
             columns = {
                 row[1] for row in connection.execute(
                     "PRAGMA table_info(reservations)"
@@ -225,6 +244,14 @@ class SQLiteStore:
                     """,
                     (namespace, key_hash, reservation_id, now),
                 )
+            connection.execute(
+                """
+                INSERT INTO audit_events
+                    (namespace, created_at, event_type, outcome, reason_code, reservation_id)
+                VALUES (?, ?, 'reservation.created', 'allowed', NULL, ?)
+                """,
+                (namespace, now, reservation_id),
+            )
             connection.commit()
             return reservation_id, spent + value
         except sqlite3.IntegrityError as exc:
@@ -255,6 +282,10 @@ class SQLiteStore:
         connection = self._connect()
         try:
             connection.execute("BEGIN IMMEDIATE")
+            previous = connection.execute(
+                "SELECT status FROM reservations WHERE namespace = ? AND id = ?",
+                (namespace, reservation_id),
+            ).fetchone()
             cursor = connection.execute(
                 """
                 UPDATE reservations SET status = ?
@@ -281,6 +312,19 @@ class SQLiteStore:
                     """,
                     (namespace, key_hash, reservation_id),
                 )
+            connection.execute(
+                """
+                INSERT INTO audit_events
+                    (namespace, created_at, event_type, outcome, reason_code, reservation_id)
+                VALUES (?, ?, 'reservation.status_changed', ?, ?, ?)
+                """,
+                (
+                    namespace, time.time(), status,
+                    "operator_reconciliation" if status in ("released", "committed")
+                    and previous[0] in ("pending", "uncertain") else None,
+                    reservation_id,
+                ),
+            )
             connection.commit()
             return self._reservation_dict(row)
         finally:
@@ -424,6 +468,67 @@ class SQLiteStore:
                 "estimated_reclaimable_bytes": estimated_reclaimable,
                 "reclaimed_bytes": max(0, before_bytes - after_bytes),
             }
+        finally:
+            connection.close()
+
+    def record_event(self, namespace, event_type, outcome, reason_code=None,
+                     reservation_id=None):
+        """Persist a minimal audit event without raw financial or identity data."""
+        if not isinstance(namespace, str) or not namespace.strip():
+            raise ValueError("namespace must be a non-empty string")
+        if not isinstance(event_type, str) or not event_type.strip():
+            raise ValueError("event_type must be a non-empty string")
+        if not isinstance(outcome, str) or not outcome.strip():
+            raise ValueError("outcome must be a non-empty string")
+        if reason_code is not None and not isinstance(reason_code, str):
+            raise ValueError("reason_code must be a string or None")
+        connection = self._connect()
+        try:
+            cursor = connection.execute(
+                """
+                INSERT INTO audit_events
+                    (namespace, created_at, event_type, outcome, reason_code, reservation_id)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (namespace, time.time(), event_type, outcome, reason_code, reservation_id),
+            )
+            return cursor.lastrowid
+        finally:
+            connection.close()
+
+    def list_events(self, namespace, event_type=None, outcome=None, limit=100):
+        """Return newest audit events for one namespace."""
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
+            raise ValueError("limit must be an integer between 1 and 1000")
+        clauses = ["namespace = ?"]
+        values = [namespace]
+        if event_type is not None:
+            clauses.append("event_type = ?")
+            values.append(event_type)
+        if outcome is not None:
+            clauses.append("outcome = ?")
+            values.append(outcome)
+        values.append(limit)
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                """
+                SELECT id, created_at, event_type, outcome, reason_code, reservation_id
+                FROM audit_events WHERE %s ORDER BY id DESC LIMIT ?
+                """ % " AND ".join(clauses),
+                tuple(values),
+            ).fetchall()
+            return [
+                {
+                    "id": row[0],
+                    "created_at": row[1],
+                    "event_type": row[2],
+                    "outcome": row[3],
+                    "reason_code": row[4],
+                    "reservation_id": row[5],
+                }
+                for row in rows
+            ]
         finally:
             connection.close()
 
