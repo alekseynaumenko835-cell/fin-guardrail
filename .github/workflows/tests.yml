@@ -22,3 +22,38 @@ jobs:
         run: python -m pip install -e ".[test]"
       - name: Run tests
         run: python -m pytest -q
+
+  build-and-install:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install build frontend
+        run: python -m pip install --upgrade build
+      - name: Build wheel and source distribution
+        run: python -m build
+      - name: Install wheel in a clean virtual environment
+        run: |
+          python -m venv "${{ runner.temp }}/finguard-venv"
+          "${{ runner.temp }}/finguard-venv/bin/python" -m pip install dist/*.whl
+      - name: Verify installed package outside the repository
+        working-directory: ${{ runner.temp }}
+        run: |
+          "${{ runner.temp }}/finguard-venv/bin/python" - <<'PY'
+          from importlib.metadata import version
+          import finguard
+
+          installed_version = version("fin-guardrail")
+          assert installed_version, "Package metadata has no version"
+          assert hasattr(finguard, "FinGuard"), "FinGuard public API is missing"
+          print(f"Installed fin-guardrail {installed_version}")
+          print(f"Imported package from: {finguard.__file__}")
+          PY
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fin-guardrail-distributions
+          path: dist/
+          if-no-files-found: error
