@@ -225,3 +225,72 @@ def test_adapter_rejects_reserved_idempotency_key_schema():
 
     with pytest.raises(ValueError, match="reserved field"):
         protect_langchain_tool(make_guard(), original)
+
+
+def test_adapter_rejects_invalid_guard_and_non_model_schema():
+    def pay(recipient: str, amount: Decimal) -> str:
+        return "submitted"
+
+    tool = StructuredTool.from_function(
+        func=pay, name="send_payment", description="Submit a payment."
+    )
+    with pytest.raises(TypeError, match="guard must be a FinGuard"):
+        protect_langchain_tool(object(), tool)
+
+    invalid_schema_tool = tool.model_copy(update={"args_schema": dict})
+    with pytest.raises(TypeError, match="Pydantic BaseModel"):
+        protect_langchain_tool(make_guard(), invalid_schema_tool)
+
+
+def test_adapter_rejects_tool_without_callable_implementation():
+    def pay(recipient: str, amount: Decimal) -> str:
+        return "submitted"
+
+    tool = StructuredTool.from_function(
+        func=pay, name="send_payment", description="Submit a payment."
+    )
+    tool_without_callable = tool.model_copy(
+        update={"func": None, "coroutine": None}
+    )
+
+    with pytest.raises(TypeError, match="must define a synchronous func"):
+        protect_langchain_tool(make_guard(), tool_without_callable)
+
+
+def test_batch_adapter_rejects_invalid_iterables_and_empty_names():
+    def pay(recipient: str, amount: Decimal) -> str:
+        return "submitted"
+
+    tool = StructuredTool.from_function(
+        func=pay, name="send_payment", description="Submit a payment."
+    )
+
+    with pytest.raises(TypeError, match="iterable"):
+        protect_langchain_tools(make_guard(), 42)
+
+    class BrokenIterable:
+        def __iter__(self):
+            raise TypeError("cannot create iterator")
+
+    with pytest.raises(TypeError, match="iterable"):
+        protect_langchain_tools(make_guard(), BrokenIterable())
+
+    unnamed_tool = tool.model_copy(update={"name": ""})
+    with pytest.raises(TypeError, match="non-empty name"):
+        protect_langchain_tools(make_guard(), [unnamed_tool])
+
+
+def test_adapter_reports_missing_optional_langchain_dependency(monkeypatch):
+    import builtins
+
+    original_import = builtins.__import__
+
+    def import_without_langchain(name, *args, **kwargs):
+        if name == "langchain_core.tools":
+            raise ImportError("simulated missing optional dependency")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", import_without_langchain)
+
+    with pytest.raises(ImportError, match="fin-guardrail\\[langchain\\]"):
+        protect_langchain_tool(make_guard(), object())
