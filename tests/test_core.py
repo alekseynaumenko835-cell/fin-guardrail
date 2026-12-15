@@ -566,3 +566,45 @@ def test_nested_protected_calls_restore_outer_idempotency_key():
         "outer-provider-key",
     )
     assert get_current_idempotency_key() is None
+
+
+def test_async_cancellation_marks_reservation_uncertain_and_keeps_key_blocked():
+    guard = make_guard()
+
+    async def exercise():
+        started = asyncio.Event()
+        calls = []
+
+        @guard.protect
+        async def pay(recipient, amount):
+            calls.append("provider-started")
+            assert get_current_idempotency_key() == "cancelled-provider-key"
+            started.set()
+            await asyncio.Event().wait()
+
+        task = asyncio.create_task(
+            pay(
+                "vendor",
+                Decimal("5"),
+                idempotency_key="cancelled-provider-key",
+            )
+        )
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+        assert get_current_idempotency_key() is None
+        with pytest.raises(SecurityViolation) as duplicate:
+            await pay(
+                "vendor",
+                Decimal("5"),
+                idempotency_key="cancelled-provider-key",
+            )
+        assert duplicate.value.code == "duplicate_idempotency_key"
+        assert calls == ["provider-started"]
+
+    asyncio.run(exercise())
+    record = guard.list_reservations()[0]
+    assert record["status"] == "uncertain"
+    assert guard.daily_spent == Decimal("5")
