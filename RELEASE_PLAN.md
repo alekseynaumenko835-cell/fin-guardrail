@@ -57,6 +57,7 @@ These changes are in PR #4, not in the published 0.3.0 package.
 - [x] Candidate head `50ea8f3e16b9aca06539289885eab7336849b9e7` passed workflow `49466294236`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13). The coverage job reports **180 passed, 92% total coverage** (805 statements, 63 missed). This run includes direct SQLite input-validation tests and in-memory UTC-rollover fixes.
 - [x] Candidate head `5d775057a4b9665d5e5b4a941475fba7d258d1a7` passed workflow `49466915581`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13). The coverage job reports **181 passed, 92% total coverage** (823 statements, 67 missed). This run includes the 0.3.x SQLite policy-signature compatibility fix and its regression test.
 - [ ] Review final diff for API, compatibility, security and documentation regressions.
+- [ ] Validate the LangChain adapter against both the 0.3.x and 1.x `langchain-core` release lines; the Python matrix should resolve the newest compatible version for each interpreter.
 
 Passing CI is evidence that the checked suite passes; it is not proof of production security or external-provider correctness. Each result applies only to its recorded commit. Any subsequent change creates a new candidate head and requires its own fresh green run before final candidate selection.
 
@@ -75,6 +76,7 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 ### P0 — Release quality and compatibility
 
 - [ ] Complete review of public API/error-code stability, Python 3.9+ support and optional dependency behavior. Static review covers sync/async wrappers, positional/keyword-only/default binding, context-local idempotency keys, adapter schemas and lazy optional imports; CI has exercised Python 3.9–3.13 and the current LangChain/MCP dependency versions. Final compatibility and API stability sign-off remains open.
+- [ ] Confirm the expanded LangChain range (`langchain-core>=0.3.0,<2.0.0`) against 0.3.x on older Python and 1.x on Python 3.11+ through the full CI matrix.
 - [ ] Run the complete suite and inspect coverage on the final candidate.
 - [x] Review CLI behavior, read-only doctor and migration compatibility; document SQLite online backup/restore, sensitive ledger handling and point-in-time reconciliation, with a backup-integrity regression test.
 - [ ] Final security-boundary review: direct provider routes, original tool references, database write access and multi-host limits remain explicit. Application-level wrappers cannot revoke alternate routes; deployment guidance must make this boundary unambiguous.
