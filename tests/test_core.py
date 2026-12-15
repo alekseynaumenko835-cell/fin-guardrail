@@ -318,6 +318,25 @@ def test_successful_call_marks_reservation_committed():
     assert records[0]["amount"] == Decimal("10")
 
 
+def test_successful_commit_does_not_depend_on_budget_refresh(tmp_path, monkeypatch):
+    store = SQLiteStore(tmp_path / "commit-refresh.sqlite3")
+    guard = FinGuard(make_policy(), store=store)
+
+    @guard.protect
+    def pay(recipient, amount):
+        return "provider-success"
+
+    def fail_budget_refresh(_namespace):
+        raise OSError("temporary budget read failure")
+
+    monkeypatch.setattr(store, "daily_spent", fail_budget_refresh)
+
+    assert pay(
+        "vendor", Decimal("10"), idempotency_key="commit-refresh-key"
+    ) == "provider-success"
+    assert guard.list_reservations()[0]["status"] == "committed"
+
+
 def test_failed_call_is_uncertain_and_keeps_budget_reserved():
     guard = make_guard()
 
