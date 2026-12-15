@@ -10,6 +10,7 @@ from finguard import (
     FinGuard,
     MathAuditError,
     SecurityViolation,
+    SQLiteStore,
     get_current_idempotency_key,
 )
 
@@ -612,7 +613,10 @@ def test_async_cancellation_marks_reservation_uncertain_and_keeps_key_blocked():
 
 @pytest.mark.parametrize("persistent", [False, True])
 def test_reconcile_same_terminal_outcome_is_idempotent(tmp_path, persistent):
-    store = SQLiteStore(tmp_path / "reconcile-idempotent.sqlite3") if persistent else None
+    store = (
+        SQLiteStore(tmp_path / "reconcile-idempotent.sqlite3")
+        if persistent else None
+    )
     guard = FinGuard(
         AgentSecurityPolicy(
             max_single_tx_usd=Decimal("100"),
@@ -650,7 +654,10 @@ def test_reconcile_same_terminal_outcome_is_idempotent(tmp_path, persistent):
 def test_reconcile_release_is_idempotent_and_does_not_double_release(
     tmp_path, persistent
 ):
-    store = SQLiteStore(tmp_path / "reconcile-release.sqlite3") if persistent else None
+    store = (
+        SQLiteStore(tmp_path / "reconcile-release.sqlite3")
+        if persistent else None
+    )
     guard = FinGuard(
         AgentSecurityPolicy(
             max_single_tx_usd=Decimal("100"),
@@ -683,5 +690,7 @@ def test_reconcile_release_is_idempotent_and_does_not_double_release(
     def retry(recipient, amount):
         return "ok"
 
-    assert retry("vendor", Decimal("12"), idempotency_key="reconcile-release-key") == "ok"
+    assert retry(
+        "vendor", Decimal("12"), idempotency_key="reconcile-release-key"
+    ) == "ok"
     assert guard.daily_spent == Decimal("12")
