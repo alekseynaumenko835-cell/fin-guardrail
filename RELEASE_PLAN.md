@@ -8,11 +8,11 @@ Living checklist for the hardening release after 0.3.0.
 
 | Area | Current state | Remaining gate |
 |---|---|---|
-| Core policy and reservations | Implemented and reviewed; 190-test suite green on 0.4.0 candidate | Maintainer approval to release |
-| SQLite persistence and recovery | Provider-path audit and failure-boundary tests completed; recovery docs reviewed | Maintainer approval to release |
-| Agent integrations | LangChain/MCP adapter boundaries reviewed; pinned compatibility matrix green | Maintainer approval to release |
-| Audit and operations | CLI, read-only doctor, retention, compaction, backup/restore and reconciliation reviewed | Maintainer approval to release |
-| CI and packaging | Workflow `49476081908` (CI #288) passed 12/12 on current docs/changelog head `dbd05e3d967ca05b7d0c9244c9b459eb209116db`; 190 tests passed, 92% coverage (853 statements, 65 missed). Python 3.9–3.13, compatibility matrix, lint, archive inspection (wheel: 12 entries; sdist: 30 entries), wheel + sdist build and separate clean installs/imports passed. | Any further candidate change requires fresh CI |
+| Core policy and reservations | Implemented and reviewed; 190-test suite green on the 0.4.0 candidate | Separate approval for release |
+| SQLite persistence and recovery | Provider-path audit and failure-boundary tests completed; recovery docs reviewed | Separate approval for release |
+| Agent integrations | LangChain/MCP adapter boundaries reviewed; pinned compatibility matrix green | Separate approval for release |
+| Audit and operations | CLI, read-only doctor, retention, compaction, backup/restore and reconciliation reviewed | Separate approval for release |
+| CI and packaging | Post-merge workflow `49476715267` on `main` commit `b7a163e4cda5535c28ffa1d07d0dcc8198ea47d7` passed 12/12 jobs. Candidate packaging checks inspected the wheel (12 entries) and sdist (30 entries), installed both separately in clean environments, and verified `fin-guardrail 0.4.0` metadata and `finguard` import. | Any further code change requires fresh CI |
 | Versioning and publication | Changelog draft and 0.4.0 candidate metadata/artifacts verified; no tag or PyPI publish | Explicit maintainer approval, then controlled tag and publish |
 
 ## 1. Completed on the release-candidate branch
