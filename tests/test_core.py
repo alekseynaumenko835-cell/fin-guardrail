@@ -967,11 +967,6 @@ def test_in_memory_daily_spent_refreshes_after_utc_midnight(monkeypatch):
 
     import finguard
 
-    class FrozenDateTime(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return datetime(2026, 12, 31, 23, 59, 0, tzinfo=timezone.utc)
-
     guard = FinGuard(AgentSecurityPolicy(approved_recipients=("vendor",)))
 
     @guard.protect
