@@ -447,6 +447,14 @@ class FinGuard:
             )
         signature = inspect.signature(func)
         parameters = signature.parameters
+        if (
+            "idempotency_key" in parameters
+            and not getattr(func, "__finguard_mcp_bridge__", False)
+        ):
+            raise ValueError(
+                "The function signature already defines reserved field "
+                "'idempotency_key'; remove it from the original function"
+            )
         if "recipient" not in parameters or "amount" not in parameters:
             raise TypeError(
                 "Protected functions must define 'recipient' and 'amount' parameters"
