@@ -106,14 +106,11 @@ jobs:
           - python-version: "3.13"
             langchain-core: "1.9.5"
             mcp-version: "2.3.0"
-            mcp-version: "2.3.0"
           - python-version: "3.11"
             langchain-core: "0.3.0"
-            mcp-version: "2.3.0"
             mcp-version: "2.0.0"
           - python-version: "3.11"
             langchain-core: "1.9.5"
-            mcp-version: "2.3.0"
             mcp-version: "2.0.0"
     steps:
       - uses: actions/checkout@v4
