@@ -1237,7 +1237,10 @@ def test_sqlite_triggers_allow_only_the_documented_transition_graph(tmp_path):
 
 
 
-@pytest.mark.parametrize("timeout", [True, False, 0, -1, float("inf"), float("-inf"), float("nan")])
+@pytest.mark.parametrize(
+    "timeout",
+    [True, False, 0, -1, float("inf"), float("-inf"), float("nan")],
+)
 def test_sqlite_store_rejects_invalid_timeout_values(tmp_path, timeout):
     with pytest.raises(ValueError, match="finite positive"):
         SQLiteStore(tmp_path / "invalid-timeout.sqlite3", timeout=timeout)
