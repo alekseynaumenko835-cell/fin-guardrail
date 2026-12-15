@@ -90,6 +90,19 @@ python examples/simulated_payment.py
 
 The demo uses a temporary SQLite database, so it can be run repeatedly without leaving state behind.
 
+## Command-line operations
+
+After installing FinGuard, use the `finguard` command to inspect a local SQLite ledger and reconcile reservations:
+
+```bash
+finguard reservations --db ./var/finguard.sqlite3 --namespace payments --status uncertain
+finguard events --db ./var/finguard.sqlite3 --namespace payments --reason-code daily_budget_exceeded
+finguard doctor --db ./var/finguard.sqlite3
+finguard reconcile --db ./var/finguard.sqlite3 --namespace payments 42 --outcome succeeded
+```
+
+The CLI never prints raw idempotency keys. `doctor` opens the database read-only, checks SQLite integrity and required tables, and does not create a missing database. Reconciliation is an explicit operator action: use `succeeded` only after confirming execution, and `not_executed` only after confirming that the external operation did not happen. The CLI does not contact a payment provider or determine the external outcome.
+
 ## Persistent state with SQLite
 
 Version 0.3.0 adds an optional SQLite store. By default, reservation state is local to each `FinGuard` instance; pass a file-backed `SQLiteStore` to persist reservations and coordinate processes on the same host.
