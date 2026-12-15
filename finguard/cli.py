@@ -217,7 +217,6 @@ def main(argv=None):
                 args.namespace,
                 args.reservation_id,
                 target,
-                ("pending", "uncertain"),
             )
             _print_json({
                 "reservation_id": record["id"],
