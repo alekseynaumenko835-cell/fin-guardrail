@@ -199,6 +199,21 @@ def test_protect_rejects_functions_without_required_policy_parameters():
         guard.protect(lambda value: value)
 
 
+def test_protect_rejects_generator_functions():
+    guard = make_guard()
+
+    def pay(recipient, amount):
+        yield recipient, amount
+
+    async def async_pay(recipient, amount):
+        yield recipient, amount
+
+    with pytest.raises(TypeError, match="Generator functions"):
+        guard.protect(pay)
+    with pytest.raises(TypeError, match="Generator functions"):
+        guard.protect(async_pay)
+
+
 def test_async_protect_supports_keyword_only_parameters():
     guard = make_guard()
 
