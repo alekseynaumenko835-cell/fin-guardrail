@@ -43,15 +43,15 @@ These changes are in PR #4, not in the published 0.3.0 package.
 
 ## 2. Verification evidence
 
-- [x] Latest candidate PR workflow: `49462155356`, head `5c58cf7e0ecb32561a86c707aeaf21e49e1245ad`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13).
-- [x] Verified candidate test suite: **151 passed** on Python 3.13.18; total coverage **92%** (777 statements, 64 missed). LangChain adapter 100%, MCP adapter 91%, CLI 87%, SQLite storage 93%.
+- [x] Latest candidate PR workflow: `49462659898`, head `947336757bb0a041ed47b7b048c697480f517730`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13).
+- [x] Verified candidate test suite on the latest head: **151 passed** on Python 3.13.18; total coverage **92%** (777 statements, 64 missed). LangChain adapter 100%, MCP adapter 91%, CLI 87%, SQLite storage 93%.
 - [x] Clean dependency install resolved `pydantic 2.14.4`, `langchain-core 0.3.86`, and MCP SDK `2.3.0`; package build/install and public import passed.
 - [x] Concurrent legacy-migration startup, partial-schema rollback, invalid/NULL reservation-state checks, provider-recovery tests, and callable-signature validation are included in the verified candidate suite.
 - [x] Earlier recovery-test workflow: `49457369146`, head `ef2577e8e89e4bec480b251490a98344bb41f885`; all 8 jobs successful.
-- [ ] Re-run the complete workflow after the latest changelog and release-plan documentation commits before selecting the final candidate.
+- [x] Re-ran the complete workflow after the changelog and release-plan documentation commits; the latest head `9473367` passed all 8 jobs.
 - [ ] Review final diff for API, compatibility, security and documentation regressions.
 
-Passing CI is evidence that the checked suite passes; it is not proof of production security or external-provider correctness. The current successful run validates the code candidate; the newly added changelog and updated plan still require a fresh final-candidate run.
+Passing CI is evidence that the checked suite passes; it is not proof of production security or external-provider correctness. The latest run validates the current branch head, including the documentation commits; a new run is still required if code changes are made before final candidate selection.
 
 ## 3. Remaining release blockers
 
