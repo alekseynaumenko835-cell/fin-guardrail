@@ -58,7 +58,7 @@ def test_registered_mcp_dispatch_is_guarded_and_exposes_idempotency_key():
             amount=25,
             idempotency_key="invoice-001",
         )
-    assert calls == [("approved_vendor", 25)]
+    assert calls == [("approved_vendor", 25, "invoice-001")]
 
 
 def test_mcp_dispatch_blocks_unapproved_recipient_before_side_effect():
