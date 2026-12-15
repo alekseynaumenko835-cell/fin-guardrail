@@ -1,6 +1,6 @@
 # FinGuardrail 0.5.0 Release Plan
 
-Status: IMPLEMENTATION COMPLETE; candidate CI green on `6ffdb702edb436a0effd65bb48162a485de1a6ff`; registry namespace verification remains the release blocker.
+Status: IMPLEMENTATION COMPLETE; candidate CI green on `c2ec32984e80d7a158902d507f3d03806c8f26e3`; registry namespace verification remains the release blocker.
 
 ## Release objective
 
@@ -53,7 +53,7 @@ The published 0.4.0 distribution remains immutable. No tag, GitHub Release, merg
 - [x] Ruff, coverage, LangChain/MCP compatibility jobs passed on that commit.
 - [x] Wheel and sdist build/install passed on that commit.
 - [x] Verify explicit archive assertions excluding the legacy package and CLI; the updated workflow passed on commit `c718d8a8863b04ae258fa5897cc4fd1cf6784f7b`.
-- [x] Full CI passed on candidate commit `6ffdb702edb436a0effd65bb48162a485de1a6ff` (12/12 jobs).
+- [x] Full CI passed on candidate commit `c2ec32984e80d7a158902d507f3d03806c8f26e3` (12/12 jobs).
 - [x] Add a regression test using a manually reconstructed 0.4.0-schema-compatible SQLite fixture; verify preserved spend, reservation, audit history, and idempotency behavior in 0.5.0. This does not yet test a database captured from an actual 0.4.0 installation.
 
 ## Phase 5 — Release candidate and publication gates
