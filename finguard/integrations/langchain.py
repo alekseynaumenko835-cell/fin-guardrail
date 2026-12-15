@@ -76,4 +76,26 @@ def protect_langchain_tool(guard: FinGuard, tool):
     })
 
 
-__all__ = ["protect_langchain_tool"]
+
+
+def protect_langchain_tools(guard: FinGuard, tools):
+    """Return protected copies of a collection of LangChain StructuredTools.
+
+    Pass the returned collection to the agent, not the original collection.
+    This convenience helper does not revoke other references to original tools.
+    """
+    try:
+        original_tools = list(tools)
+    except TypeError as exc:
+        raise TypeError("tools must be an iterable of StructuredTool instances") from exc
+
+    names = [getattr(tool, "name", None) for tool in original_tools]
+    if any(not isinstance(name, str) or not name for name in names):
+        raise TypeError("every tool must have a non-empty name")
+    if len(set(names)) != len(names):
+        raise ValueError("tool names must be unique")
+
+    return [protect_langchain_tool(guard, tool) for tool in original_tools]
+
+
+__all__ = ["protect_langchain_tool", "protect_langchain_tools"]
