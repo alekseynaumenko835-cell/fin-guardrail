@@ -77,6 +77,7 @@ except SecurityViolation as exc:
 ```
 
 A repeated active idempotency key is rejected. FinGuard consumes the optional `idempotency_key` keyword; it is not forwarded to the wrapped function.
+Do not declare `idempotency_key` as an explicit parameter on a function passed to `@guard.protect`; that name is reserved for FinGuard. The LangChain and MCP adapters add it to their public tool schemas on FinGuard's behalf.
 
 Policy rejections expose a stable machine-readable `SecurityViolation.code` in addition to the human-readable exception message. Use `exc.code == "daily_budget_exceeded"` in application logic rather than parsing message text. Common codes include `recipient_not_allowed`, `transaction_limit_exceeded`, `daily_budget_exceeded`, `velocity_limit_exceeded`, `duplicate_idempotency_key`, `invalid_recipient`, `invalid_amount`, and `invalid_idempotency_key`. Math audit failures use `math_audit_failed`.
 
