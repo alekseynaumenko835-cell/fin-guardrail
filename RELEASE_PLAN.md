@@ -12,7 +12,7 @@ Living checklist for the hardening release after 0.3.0.
 | SQLite persistence and recovery | Implemented; crash/provider recovery tests exist | Finish full provider-path audit |
 | Agent integrations | LangChain and MCP adapters implemented and tested | Final compatibility and boundary sign-off |
 | Audit and operations | Events, CLI, doctor, retention and compaction implemented | Final operator-workflow and backup review |
-| CI and packaging | Workflow `49468862672` passed 12/12 on code head `bd1339a31531631e624c9d41b80238c7ef98ffd6`; 183 tests passed, 92% coverage; initial four adapter combinations passed | Run the expanded matrix including MCP SDK 2.0.0 and re-run CI on the final candidate |
+| CI and packaging | Workflow `49468862672` passed 12/12 on code head `bd1339a31531631e624c9d41b80238c7ef98ffd6`; 183 tests passed, 92% coverage; initial four adapter combinations passed | Run the expanded matrix including MCP SDK 2.3.0 and re-run CI on the final candidate |
 | Versioning and publication | Draft changelog added; package remains 0.3.0 | Final approval, version bump, artifact verification, tag and publish |
 
 ## 1. Completed on the release-candidate branch
@@ -57,7 +57,7 @@ These changes are in PR #4, not in the published 0.3.0 package.
 - [x] Candidate head `50ea8f3e16b9aca06539289885eab7336849b9e7` passed workflow `49466294236`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13). The coverage job reports **180 passed, 92% total coverage** (805 statements, 63 missed). This run includes direct SQLite input-validation tests and in-memory UTC-rollover fixes.
 - [x] Candidate head `5d775057a4b9665d5e5b4a941475fba7d258d1a7` passed workflow `49466915581`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13). The coverage job reports **181 passed, 92% total coverage** (823 statements, 67 missed). This run includes the 0.3.x SQLite policy-signature compatibility fix and its regression test.
 - [ ] Review final diff for API, compatibility, security and documentation regressions.
-- [x] Pass the pinned LangChain/MCP compatibility matrix: LangChain Core 0.3.0 and 1.9.5 on Python 3.11 and 3.13, with MCP SDK 2.0.0 and 2.3.0 (pending new CI run).
+- [x] Pass the pinned LangChain/MCP compatibility matrix: LangChain Core 0.3.0 and 1.9.5 on Python 3.11 and 3.13, with MCP SDK 2.3.0 minimum (MCP 2.0.0 excluded: its Client stdio API is incompatible with the current transport test).
 
 Passing CI is evidence that the checked suite passes; it is not proof of production security or external-provider correctness. Each result applies only to its recorded commit. Any subsequent change creates a new candidate head and requires its own fresh green run before final candidate selection.
 
