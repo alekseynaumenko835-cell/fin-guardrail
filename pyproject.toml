@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fin-guardrail"
-version = "0.4.0"
+version = "0.5.0"
 description = "Deterministic security guardrails with persistent SQLite reservations for financial AI agents"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-finguard = "finguard.cli:main"
+fin-guardrail = "finguardrail.cli:main"
 
 [project.optional-dependencies]
 test = [
