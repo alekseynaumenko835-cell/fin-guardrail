@@ -40,11 +40,12 @@ These changes are in PR #4, not in the published 0.3.0 package.
 
 ## 2. Verification evidence
 
-- [x] Latest candidate PR workflow: `49459245817`, head `e1bd1c14c62d29786bce5d5ed6703cf97f18a4d7`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13).
-- [x] Latest candidate test matrix: all five supported Python versions passed; coverage and clean wheel/sdist build/install passed.
-- [x] Concurrent legacy-migration startup, partial-schema rollback, and invalid/NULL reservation-state checks are included in the candidate suite.
+- [x] Latest candidate PR workflow: `49461666563`, head `bd0f6f2a398a7beee98b1407dad24cfce532c523`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13).
+- [x] Latest candidate test suite: **151 passed** on Python 3.13.18; total coverage **92%** (777 statements, 64 missed). LangChain adapter 100%, MCP adapter 91%, CLI 87%, SQLite storage 93%.
+- [x] Latest clean dependency install resolved `pydantic 2.14.4`, `langchain-core 0.3.86`, and MCP SDK `2.3.0`; package build/install and public import passed.
+- [x] Concurrent legacy-migration startup, partial-schema rollback, invalid/NULL reservation-state checks, provider-recovery tests, and callable-signature validation are included in the verified candidate suite.
 - [x] Earlier recovery-test workflow: `49457369146`, head `ef2577e8e89e4bec480b251490a98344bb41f885`; all 8 jobs successful.
-- [ ] Re-run the complete workflow after remaining code or documentation changes. New provider-recovery tests and callable-signature validation commits are not yet CI-verified.
+- [ ] Re-run the complete workflow after any further code or documentation changes before selecting the final candidate.
 - [ ] Review final diff for API, compatibility, security and documentation regressions.
 
 Passing CI is evidence that the checked suite passes; it is not proof of production security or external-provider correctness.
@@ -63,7 +64,7 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 
 ### P0 — Release quality and compatibility
 
-- [ ] Complete review of public API/error-code stability, Python 3.9+ support and optional dependency behavior. Initial review confirms sync/async wrappers, positional/keyword-only/default binding, context-local idempotency keys and adapter schema checks; invalid/non-inspectable callables now fail early with clear TypeErrors.
+- [ ] Complete review of public API/error-code stability, Python 3.9+ support and optional dependency behavior. Static review covers sync/async wrappers, positional/keyword-only/default binding, context-local idempotency keys, adapter schemas and lazy optional imports; CI has exercised Python 3.9–3.13 and the current LangChain/MCP dependency versions. Final compatibility and API stability sign-off remains open.
 - [ ] Run the complete suite and inspect coverage on the final candidate.
 - [ ] Review CLI behavior, read-only doctor, migration compatibility and backup/recovery guidance.
 - [ ] Align README, SECURITY.md, examples and package metadata with actual capabilities.
