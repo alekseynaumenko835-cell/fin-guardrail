@@ -96,3 +96,39 @@ def test_async_structured_tool_is_guarded():
 def test_adapter_rejects_non_structured_tool():
     with pytest.raises(TypeError, match="StructuredTool"):
         protect_langchain_tool(make_guard(), object())
+
+
+def test_adapter_rejects_schema_without_required_guard_fields():
+    def lookup(query: str) -> str:
+        return query
+
+    original = StructuredTool.from_function(
+        func=lookup,
+        name="lookup",
+        description="Look up a record.",
+    )
+
+    with pytest.raises(TypeError, match="recipient and amount"):
+        protect_langchain_tool(make_guard(), original)
+
+
+def test_adapter_rejects_reserved_idempotency_key_schema():
+    from pydantic import BaseModel
+
+    class PaymentArgs(BaseModel):
+        recipient: str
+        amount: Decimal
+        idempotency_key: str
+
+    def pay(recipient: str, amount: Decimal, idempotency_key: str) -> str:
+        return "payment submitted"
+
+    original = StructuredTool.from_function(
+        func=pay,
+        name="send_payment",
+        description="Submit a payment.",
+        args_schema=PaymentArgs,
+    )
+
+    with pytest.raises(ValueError, match="reserved field"):
+        protect_langchain_tool(make_guard(), original)
