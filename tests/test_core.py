@@ -835,3 +835,73 @@ def test_provider_idempotency_key_recovery_after_verified_non_execution(tmp_path
     assert provider_attempts == ["provider-retry-key"]
     assert restarted_guard.list_reservations()[0]["status"] == "committed"
     assert restarted_guard.daily_spent == Decimal("20")
+
+
+def test_provider_success_lost_response_reconciles_without_second_execution(tmp_path):
+    """Provider lookup by the persisted key resolves success without retrying."""
+    database = tmp_path / "provider-success-lost-response.sqlite3"
+    policy = AgentSecurityPolicy(
+        max_single_tx_usd=Decimal("100"),
+        max_daily_spend_usd=Decimal("150"),
+        max_tx_per_minute=100,
+        approved_recipients=("vendor",),
+    )
+    provider_operations = {}
+    provider_execution_count = []
+
+    def provider_charge(recipient, amount, idempotency_key):
+        if idempotency_key in provider_operations:
+            return provider_operations[idempotency_key]
+        provider_execution_count.append(idempotency_key)
+        result = {
+            "provider_reference": "provider-op-success-001",
+            "recipient": recipient,
+            "amount": str(amount),
+        }
+        provider_operations[idempotency_key] = result
+        # The provider committed the operation, but its response was lost.
+        raise TimeoutError("provider response lost after execution")
+
+    first_guard = FinGuard(
+        policy,
+        store=SQLiteStore(database),
+        namespace="provider-success",
+    )
+
+    @first_guard.protect
+    def charge(recipient, amount):
+        return provider_charge(
+            recipient, amount, get_current_idempotency_key()
+        )
+
+    with pytest.raises(TimeoutError, match="response lost"):
+        charge("vendor", Decimal("20"), idempotency_key="provider-success-key")
+
+    restarted_guard = FinGuard(
+        policy,
+        store=SQLiteStore(database),
+        namespace="provider-success",
+    )
+    uncertain = restarted_guard.list_reservations(status="uncertain")
+    assert len(uncertain) == 1
+    assert uncertain[0]["idempotency_key"] == "provider-success-key"
+
+    # The operator queries the provider's idempotency ledger; no second charge
+    # is sent while FinGuard still considers the outcome uncertain.
+    provider_result = provider_operations.get(uncertain[0]["idempotency_key"])
+    assert provider_result["provider_reference"] == "provider-op-success-001"
+    restarted_guard.reconcile(uncertain[0]["id"], outcome="succeeded")
+
+    @restarted_guard.protect
+    def accidental_retry(recipient, amount):
+        return provider_charge(
+            recipient, amount, get_current_idempotency_key()
+        )
+
+    with pytest.raises(SecurityViolation) as blocked:
+        accidental_retry(
+            "vendor", Decimal("20"), idempotency_key="provider-success-key"
+        )
+    assert blocked.value.code == "duplicate_idempotency_key"
+    assert provider_execution_count == ["provider-success-key"]
+    assert restarted_guard.daily_spent == Decimal("20")
