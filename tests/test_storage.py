@@ -904,3 +904,53 @@ def test_legacy_sqlite_migration_is_repeatable_and_preserves_key_tombstones(tmp_
     # The legacy index is replaced under the same stable name, but its
     # predicate must now allow key reuse only after an explicit release.
     assert "status != 'released'" in index_sql
+
+
+def test_sqlite_rejections_expose_stable_security_codes(tmp_path):
+    guard = FinGuard(
+        make_policy(daily="10"),
+        store=SQLiteStore(str(tmp_path / "stable-codes.sqlite3")),
+        namespace="stable-codes",
+    )
+
+    @guard.protect
+    def pay(recipient, amount):
+        return "ok"
+
+    pay("vendor", Decimal("10"), idempotency_key="sqlite-stable-key")
+    with pytest.raises(SecurityViolation) as duplicate:
+        pay("vendor", Decimal("1"), idempotency_key="sqlite-stable-key")
+    assert duplicate.value.code == "duplicate_idempotency_key"
+
+    with pytest.raises(SecurityViolation) as budget:
+        pay("vendor", Decimal("1"))
+    assert budget.value.code == "daily_budget_exceeded"
+
+
+def test_sqlite_namespace_policy_mismatch_has_stable_code(tmp_path):
+    path = str(tmp_path / "policy-mismatch-code.sqlite3")
+    first = FinGuard(
+        make_policy(daily="100"),
+        store=SQLiteStore(path),
+        namespace="shared-policy",
+    )
+
+    @first.protect
+    def first_payment(recipient, amount):
+        return "ok"
+
+    first_payment("vendor", Decimal("1"))
+
+    second = FinGuard(
+        make_policy(daily="200"),
+        store=SQLiteStore(path),
+        namespace="shared-policy",
+    )
+
+    @second.protect
+    def second_payment(recipient, amount):
+        return "must not run"
+
+    with pytest.raises(SecurityViolation) as mismatch:
+        second_payment("vendor", Decimal("1"))
+    assert mismatch.value.code == "policy_mismatch"
