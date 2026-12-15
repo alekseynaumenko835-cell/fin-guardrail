@@ -608,3 +608,80 @@ def test_async_cancellation_marks_reservation_uncertain_and_keeps_key_blocked():
     record = guard.list_reservations()[0]
     assert record["status"] == "uncertain"
     assert guard.daily_spent == Decimal("5")
+
+
+@pytest.mark.parametrize("persistent", [False, True])
+def test_reconcile_same_terminal_outcome_is_idempotent(tmp_path, persistent):
+    store = SQLiteStore(tmp_path / "reconcile-idempotent.sqlite3") if persistent else None
+    guard = FinGuard(
+        AgentSecurityPolicy(
+            max_single_tx_usd=Decimal("100"),
+            max_daily_spend_usd=Decimal("150"),
+            max_tx_per_minute=100,
+            approved_recipients=("vendor",),
+        ),
+        store=store,
+        namespace="reconcile-idempotent",
+    )
+
+    @guard.protect
+    def pay(recipient, amount):
+        raise TimeoutError("provider outcome unknown")
+
+    with pytest.raises(TimeoutError):
+        pay("vendor", Decimal("12"), idempotency_key="reconcile-key")
+    reservation = guard.list_reservations(status="uncertain")[0]
+
+    first = guard.reconcile(reservation["id"], outcome="succeeded")
+    events_after_first = guard.list_events()
+    second = guard.reconcile(reservation["id"], outcome="succeeded")
+
+    assert first["status"] == second["status"] == "committed"
+    assert guard.daily_spent == Decimal("12")
+    assert len(guard.list_events()) == len(events_after_first)
+
+    with pytest.raises(SecurityViolation) as conflict:
+        guard.reconcile(reservation["id"], outcome="not_executed")
+    assert conflict.value.code == "reservation_state_conflict"
+    assert guard.daily_spent == Decimal("12")
+
+
+@pytest.mark.parametrize("persistent", [False, True])
+def test_reconcile_release_is_idempotent_and_does_not_double_release(
+    tmp_path, persistent
+):
+    store = SQLiteStore(tmp_path / "reconcile-release.sqlite3") if persistent else None
+    guard = FinGuard(
+        AgentSecurityPolicy(
+            max_single_tx_usd=Decimal("100"),
+            max_daily_spend_usd=Decimal("150"),
+            max_tx_per_minute=100,
+            approved_recipients=("vendor",),
+        ),
+        store=store,
+        namespace="reconcile-release",
+    )
+
+    @guard.protect
+    def pay(recipient, amount):
+        raise TimeoutError("provider outcome unknown")
+
+    with pytest.raises(TimeoutError):
+        pay("vendor", Decimal("12"), idempotency_key="reconcile-release-key")
+    reservation = guard.list_reservations(status="uncertain")[0]
+
+    first = guard.reconcile(reservation["id"], outcome="not_executed")
+    events_after_first = guard.list_events()
+    second = guard.reconcile(reservation["id"], outcome="not_executed")
+
+    assert first["status"] == second["status"] == "released"
+    assert guard.daily_spent == Decimal("0")
+    assert len(guard.list_events()) == len(events_after_first)
+
+    # Release permits a fresh attempt with the same key.
+    @guard.protect
+    def retry(recipient, amount):
+        return "ok"
+
+    assert retry("vendor", Decimal("12"), idempotency_key="reconcile-release-key") == "ok"
+    assert guard.daily_spent == Decimal("12")
