@@ -1,6 +1,6 @@
 # FinGuardrail 0.5.0 Release Plan
 
-Status: IMPLEMENTATION COMPLETE; full candidate CI passed 13/13 jobs on `ba95c1385480c9fa33d1f0ac50fc95b5e8f10f07`, including a real upgrade test from the published 0.4.0 package. Remaining release blockers: final diff review and independent confirmation of the `finguardrail` import namespace.
+Status: IMPLEMENTATION COMPLETE; latest candidate CI passed 13/13 jobs on `e2fa1b0f32e21606eb03344352ad40a7b15fd4f0`, including a real upgrade test from the published 0.4.0 package. Remaining release blockers: final diff review and independent confirmation of the `finguardrail` import namespace.
 
 ## Release objective
 
@@ -62,7 +62,7 @@ The published 0.4.0 distribution remains immutable. No tag, GitHub Release, merg
 - [x] Open draft PR #6 against main.
 - [ ] Review complete final diff for API, compatibility, security, and documentation regressions.
 - [ ] Obtain conclusive canonical import namespace confirmation.
-- [x] Require fresh green CI on the current candidate commit `ba95c1385480c9fa33d1f0ac50fc95b5e8f10f07`; all 13 jobs passed, including upgrade compatibility.
+- [x] Require fresh green CI on the current candidate commit `e2fa1b0f32e21606eb03344352ad40a7b15fd4f0`; all 13 jobs passed, including upgrade compatibility and release-notes validation.
 - [x] Prepare draft release notes and migration instructions; final review remains pending.
 - [ ] Obtain separate explicit approval before creating tag `v0.5.0` and GitHub Release.
 - [ ] Obtain separate explicit approval before publishing to PyPI.
