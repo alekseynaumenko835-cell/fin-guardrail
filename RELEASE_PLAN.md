@@ -71,7 +71,7 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 
 - [ ] Complete review of public API/error-code stability, Python 3.9+ support and optional dependency behavior. Static review covers sync/async wrappers, positional/keyword-only/default binding, context-local idempotency keys, adapter schemas and lazy optional imports; CI has exercised Python 3.9–3.13 and the current LangChain/MCP dependency versions. Final compatibility and API stability sign-off remains open.
 - [ ] Run the complete suite and inspect coverage on the final candidate.
-- [ ] Review CLI behavior, read-only doctor, migration compatibility and backup/recovery guidance.
+- [x] Review CLI behavior, read-only doctor and migration compatibility; document SQLite online backup/restore, sensitive ledger handling and point-in-time reconciliation, with a backup-integrity regression test.
 - [ ] Final security-boundary review: direct provider routes, original tool references, database write access and multi-host limits remain explicit. Application-level wrappers cannot revoke alternate routes; deployment guidance must make this boundary unambiguous.
 - [ ] Review the new changelog and all release-facing documentation against the final public API.
 
