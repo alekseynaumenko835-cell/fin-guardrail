@@ -469,11 +469,18 @@ class FinGuard:
         The optional idempotency_key keyword is consumed by FinGuard and is
         deliberately not forwarded to the wrapped function.
         """
+        if not callable(func):
+            raise TypeError("func must be callable")
         if inspect.isgeneratorfunction(func) or inspect.isasyncgenfunction(func):
             raise TypeError(
                 "Generator functions are not supported by FinGuard.protect"
             )
-        signature = inspect.signature(func)
+        try:
+            signature = inspect.signature(func)
+        except (TypeError, ValueError) as exc:
+            raise TypeError(
+                "Protected callables must expose an inspectable signature"
+            ) from exc
         parameters = signature.parameters
         if (
             "idempotency_key" in parameters
