@@ -12,7 +12,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/alekseynaumenko835-cell/fin-guardrail?style=social)](https://github.com/alekseynaumenko835-cell/fin-guardrail/stargazers)
 
-[Documentation](#quickstart) · [Examples](#what-it-checks) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md)
+[Documentation](#quickstart) · [Runnable demo](examples/simulated_payment.py) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md)
 
 </div>
 
@@ -77,6 +77,16 @@ except SecurityViolation as exc:
 ```
 
 A repeated active idempotency key is rejected. FinGuard consumes the optional `idempotency_key` keyword; it is not forwarded to the wrapped function.
+
+### Run the local demo
+
+The repository includes a self-contained example that simulates a payment provider and demonstrates allowed and blocked operations. It does not connect to a real payment service or move money:
+
+```bash
+python examples/simulated_payment.py
+```
+
+The demo uses a temporary SQLite database, so it can be run repeatedly without leaving state behind.
 
 ## Persistent state with SQLite
 
