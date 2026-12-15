@@ -1,5 +1,6 @@
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from decimal import Decimal
+import time
 
 import pytest
 
@@ -1340,16 +1341,6 @@ def test_sqlite_store_rejects_invalid_timeout_values(tmp_path, timeout):
         SQLiteStore(tmp_path / "invalid-timeout.sqlite3", timeout=timeout)
 
 
-@pytest.mark.parametrize(
-    "table,definition",
-    [
-        ("namespace_policies", "namespace TEXT PRIMARY KEY"),
-        ("reservations", "id INTEGER PRIMARY KEY, namespace TEXT"),
-        ("idempotency_keys", "namespace TEXT PRIMARY KEY"),
-        ("audit_events", "id INTEGER PRIMARY KEY, namespace TEXT"),
-    ],
-)
-
 def test_sqlite_store_rejects_unknown_persisted_reservation_status(tmp_path):
     import sqlite3
 
@@ -1383,6 +1374,15 @@ def test_sqlite_store_rejects_unknown_persisted_reservation_status(tmp_path):
     connection.close()
     assert status == "mystery"
 
+@pytest.mark.parametrize(
+    "table,definition",
+    [
+        ("namespace_policies", "namespace TEXT PRIMARY KEY"),
+        ("reservations", "id INTEGER PRIMARY KEY, namespace TEXT"),
+        ("idempotency_keys", "namespace TEXT PRIMARY KEY"),
+        ("audit_events", "id INTEGER PRIMARY KEY, namespace TEXT"),
+    ],
+)
 def test_sqlite_store_rejects_partial_schemas_transactionally(
     tmp_path, table, definition
 ):
