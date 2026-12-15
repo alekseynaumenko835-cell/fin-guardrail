@@ -13,7 +13,7 @@ Living checklist for the hardening release after 0.3.0.
 | Agent integrations | LangChain/MCP adapter boundaries reviewed; pinned compatibility matrix green | Separate approval for release |
 | Audit and operations | CLI, read-only doctor, retention, compaction, backup/restore and reconciliation reviewed | Separate approval for release |
 | CI and packaging | Post-merge workflow `49476715267` on `main` commit `b7a163e4cda5535c28ffa1d07d0dcc8198ea47d7` passed 12/12 jobs. Candidate packaging checks inspected the wheel (12 entries) and sdist (30 entries), installed both separately in clean environments, and verified `fin-guardrail 0.4.0` metadata and `finguard` import. | Any further code change requires fresh CI |
-| Versioning and publication | Changelog draft and 0.4.0 candidate metadata/artifacts verified; no tag or PyPI publish | Explicit maintainer approval, then controlled tag and publish |
+| Versioning and publication | Changelog draft and 0.4.0 candidate metadata/artifacts verified; no tag or PyPI publish. PyPI workflow now requires manual dispatch with an exact tag and checks tag/package-version equality. | Separate explicit approval for GitHub Release/tag and PyPI publication |
 
 ## 1. Completed on the release-candidate branch
 
@@ -121,7 +121,7 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 
 0.4.0 is release-ready only when every P0 item is complete, final-candidate CI is green, package artifacts install cleanly, limitations are documented, and the maintainer explicitly approves merge and publication.
 
-**Current decision: MERGED CANDIDATE VERIFIED — NOT RELEASED.** PR #4 is merged and post-merge CI is green. The remaining gates are separate explicit approval for the `v0.4.0` tag/GitHub Release, separate approval for PyPI publication, then clean-install verification of the published package.
+**Current decision: MERGED CANDIDATE VERIFIED — NOT RELEASED.** PR #4 is merged and post-merge CI is green. The PyPI workflow no longer publishes automatically when a GitHub Release is published; it requires a manual workflow dispatch with an exact tag and rejects tag/package-version mismatches. Remaining gates: separate explicit approval for the `v0.4.0` tag/GitHub Release, separate explicit approval to run the PyPI workflow, then clean-install verification of the published package.
 
 - [x] Candidate head `fa4c5638717a1064ac07b49404542f1a4c8fe4e6` passed workflow `49473655819` (CI #271); **12/12 jobs successful**. Coverage reports **189 passed, 92% total coverage** (846 statements, 65 missed). Python 3.9–3.13, lint, clean wheel build/install, and the pinned LangChain Core 0.3.0/1.9.5 × Python 3.11/3.13 compatibility matrix with MCP SDK 2.3.0 passed. This candidate includes the reconciliation-audit fault-injection regression test, proving a failed release audit cannot free the budget hold or idempotency key.
 
