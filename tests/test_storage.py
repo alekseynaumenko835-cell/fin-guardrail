@@ -503,3 +503,48 @@ def test_sqlite_audit_events_can_filter_by_reason_code(tmp_path):
     assert len(events) == 1
     assert events[0]["reason_code"] == "daily_budget_exceeded"
     assert events[0]["event_type"] == "decision.blocked"
+
+
+
+def test_sqlite_reservation_rolls_back_when_audit_insert_fails(tmp_path):
+    import sqlite3
+
+    path = str(tmp_path / "audit-failure.sqlite3")
+    store = SQLiteStore(path)
+    guard = FinGuard(make_policy(daily="50"), store=store, namespace="rollback")
+
+    connection = sqlite3.connect(path)
+    connection.execute(
+        """
+        CREATE TRIGGER reject_reservation_audit
+        BEFORE INSERT ON audit_events
+        WHEN NEW.event_type = 'reservation.created'
+        BEGIN
+            SELECT RAISE(ABORT, 'audit sink unavailable');
+        END
+        """
+    )
+    connection.commit()
+    connection.close()
+
+    @guard.protect
+    def pay(recipient, amount):
+        return True
+
+    with pytest.raises(sqlite3.IntegrityError, match="audit sink unavailable"):
+        pay("vendor", Decimal("10"), idempotency_key="rollback-key")
+
+    connection = sqlite3.connect(path)
+    reservations = connection.execute(
+        "SELECT COUNT(*) FROM reservations WHERE namespace = ?",
+        ("rollback",),
+    ).fetchone()[0]
+    keys = connection.execute(
+        "SELECT COUNT(*) FROM idempotency_keys WHERE namespace = ?",
+        ("rollback",),
+    ).fetchone()[0]
+    connection.close()
+
+    assert reservations == 0
+    assert keys == 0
+    assert guard.daily_spent == Decimal("0")
