@@ -67,7 +67,7 @@ class SQLiteStore:
             or normalized_timeout > max_timeout
         ):
             raise ValueError(
-                "timeout must be finite, positive, and within SQLite's millisecond limit"
+                "timeout must be a finite positive number within SQLite's millisecond limit"
             )
         self.path = os.fspath(path)
         self.timeout = normalized_timeout
