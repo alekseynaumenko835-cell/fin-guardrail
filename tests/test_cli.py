@@ -132,3 +132,50 @@ def test_cli_reports_database_operation_errors_cleanly(tmp_path, capsys):
 
     assert main(["events", "--db", str(path)]) == 1
     assert "database operation failed" in capsys.readouterr().err
+
+
+def test_cli_migrates_a_known_legacy_database_before_listing(tmp_path, capsys):
+    path = tmp_path / "legacy.sqlite3"
+    connection = sqlite3.connect(path)
+    connection.executescript(
+        """
+        CREATE TABLE namespace_policies (
+            namespace TEXT PRIMARY KEY,
+            policy_signature TEXT NOT NULL
+        );
+        CREATE TABLE reservations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            namespace TEXT NOT NULL,
+            amount TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            utc_day TEXT NOT NULL,
+            idempotency_key TEXT
+        );
+        CREATE UNIQUE INDEX idx_reservations_namespace_key
+        ON reservations(namespace, idempotency_key)
+        WHERE idempotency_key IS NOT NULL;
+        INSERT INTO namespace_policies(namespace, policy_signature)
+        VALUES ('payments', 'legacy-policy');
+        INSERT INTO reservations(
+            namespace, amount, created_at, utc_day, idempotency_key
+        ) VALUES ('payments', '7.25', 1700000000, '2023-11-14', 'legacy-key');
+        """
+    )
+    connection.commit()
+    connection.close()
+
+    assert main([
+        "reservations", "--db", str(path), "--namespace", "payments"
+    ]) == 0
+    records = json.loads(capsys.readouterr().out)
+
+    assert len(records) == 1
+    assert records[0]["amount"] == "7.25"
+    assert records[0]["status"] == "committed"
+    assert records[0]["idempotency_key_present"] is True
+
+    migrated = SQLiteStore(path)
+    with pytest.raises(Exception, match="Duplicate idempotency_key"):
+        migrated.reserve_with_id(
+            "payments", "1", "legacy-key", "100", 10, "legacy-policy"
+        )
