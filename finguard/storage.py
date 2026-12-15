@@ -37,10 +37,12 @@ class SQLiteStore:
 
     REQUIRED_TRIGGER_FRAGMENTS = {
         "trg_reservations_valid_status_insert": (
+            "NEW.status IS NULL",
             "WHEN NEW.status != 'pending'",
             "RAISE(ABORT, 'new reservations must start pending')",
         ),
         "trg_reservations_valid_status_update": (
+            "NEW.status IS NULL",
             "OLD.status = 'pending'",
             "NEW.status IN ('committed', 'uncertain', 'released')",
             "OLD.status = 'uncertain'",
@@ -177,7 +179,8 @@ class SQLiteStore:
             invalid_status = connection.execute(
                 """
                 SELECT id, status FROM reservations
-                WHERE status NOT IN ('pending', 'committed', 'uncertain', 'released')
+                WHERE status IS NULL
+                   OR status NOT IN ('pending', 'committed', 'uncertain', 'released')
                 LIMIT 1
                 """
             ).fetchone()
@@ -224,7 +227,7 @@ class SQLiteStore:
                 """
                 CREATE TRIGGER trg_reservations_valid_status_insert
                 BEFORE INSERT ON reservations
-                WHEN NEW.status != 'pending'
+                WHEN NEW.status IS NULL OR NEW.status != 'pending'
                 BEGIN
                     SELECT RAISE(ABORT, 'new reservations must start pending');
                 END
@@ -237,7 +240,8 @@ class SQLiteStore:
                 """
                 CREATE TRIGGER trg_reservations_valid_status_update
                 BEFORE UPDATE OF status ON reservations
-                WHEN NEW.status NOT IN ('pending', 'committed', 'uncertain', 'released')
+                WHEN NEW.status IS NULL
+                  OR NEW.status NOT IN ('pending', 'committed', 'uncertain', 'released')
                   OR (
                     NEW.status != OLD.status
                     AND NOT (
