@@ -123,6 +123,26 @@ def _doctor(path):
             if absent:
                 missing_columns[table_name] = absent
         schema_valid = not missing_columns
+        invalid_reservation_statuses = []
+        if (
+            "reservations" in tables
+            and "status" in {
+                row[1]
+                for row in connection.execute("PRAGMA table_info(reservations)")
+            }
+        ):
+            invalid_reservation_statuses = [
+                {"id": row[0], "status": row[1]}
+                for row in connection.execute(
+                    """
+                    SELECT id, status FROM reservations
+                    WHERE status NOT IN (
+                        'pending', 'committed', 'uncertain', 'released'
+                    )
+                    ORDER BY id LIMIT 10
+                    """
+                )
+            ]
         triggers = {
             row[0]: row[1] or ""
             for row in connection.execute(
@@ -148,12 +168,13 @@ def _doctor(path):
             "missing_tables": missing,
             "required_columns_valid": schema_valid,
             "missing_columns": missing_columns,
+            "invalid_reservation_statuses": invalid_reservation_statuses,
             "required_triggers_valid": triggers_valid,
             "missing_triggers": missing_triggers,
             "invalid_triggers": invalid_triggers,
             "ok": (
                 integrity == "ok" and not missing and schema_valid
-                and triggers_valid
+                and not invalid_reservation_statuses and triggers_valid
             ),
         }
     except sqlite3.Error as exc:
