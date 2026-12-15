@@ -31,6 +31,13 @@ def test_sync_structured_tool_is_guarded_and_accepts_idempotency_key():
         name="send_payment",
         description="Submit a payment.",
     )
+    original = original.model_copy(update={
+        "tags": ["billing"],
+        "metadata": {"team": "payments"},
+        "handle_tool_error": True,
+        "handle_validation_error": True,
+    })
+    original_schema = original.args_schema
     protected = protect_langchain_tool(make_guard(), original)
 
     assert protected.invoke({
@@ -40,6 +47,13 @@ def test_sync_structured_tool_is_guarded_and_accepts_idempotency_key():
     }) == "payment submitted"
     assert calls == [("approved_vendor", Decimal("25.00"))]
     assert "idempotency_key" in protected.args_schema.model_fields
+    assert "idempotency_key" not in original.args_schema.model_fields
+    assert protected.args_schema is not original_schema
+    assert protected.tags == ["billing"]
+    assert protected.metadata == {"team": "payments"}
+    assert protected.handle_tool_error is True
+    assert protected.handle_validation_error is True
+    assert original.func is pay
 
     with pytest.raises(SecurityViolation, match="Duplicate idempotency_key"):
         protected.invoke({
