@@ -1,5 +1,5 @@
-from pathlib import Path
 import runpy
+from pathlib import Path
 
 
 def test_simulated_payment_demo_runs_without_a_real_provider(capsys):
