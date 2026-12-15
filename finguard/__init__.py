@@ -459,6 +459,15 @@ class FinGuard:
                 bound, reservation_id = prepare_call(args, kwargs)
                 try:
                     result = await func(*bound.args, **bound.kwargs)
+                    if (
+                        inspect.isgenerator(result)
+                        or inspect.isasyncgen(result)
+                        or inspect.isawaitable(result)
+                    ):
+                        raise TypeError(
+                            "Protected functions must return eagerly; lazy "
+                            "generator and coroutine results are unsupported"
+                        )
                 except BaseException:
                     self._mark_uncertain(reservation_id)
                     raise
@@ -471,6 +480,15 @@ class FinGuard:
             bound, reservation_id = prepare_call(args, kwargs)
             try:
                 result = func(*bound.args, **bound.kwargs)
+                if (
+                    inspect.isgenerator(result)
+                    or inspect.isasyncgen(result)
+                    or inspect.isawaitable(result)
+                ):
+                    raise TypeError(
+                        "Protected functions must return eagerly; lazy "
+                        "generator and coroutine results are unsupported"
+                    )
             except BaseException:
                 self._mark_uncertain(reservation_id)
                 raise
