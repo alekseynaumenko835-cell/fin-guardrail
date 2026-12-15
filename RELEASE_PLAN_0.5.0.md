@@ -34,8 +34,8 @@ The published 0.4.0 distribution remains immutable and available. Do not create 
 - [x] Confirm the main branch baseline and create the dedicated 0.5.0 branch.
 - [x] Inventory package modules, integration adapters, tests, examples, notebook, metadata, CI, and release docs.
 - [ ] Verify the candidate import name before committing to it.
-- [ ] Record the exact current public exports, function signatures, error codes, CLI commands, and optional-dependency boundaries.
-- [ ] Identify every old package/import/command reference, separating historical 0.4.0 migration references from current 0.5.0 usage.
+- [x] Record the current public exports, core policy fields, CLI commands, integration entry points, and optional-dependency boundaries in API_CONTRACT_0.5.0.md.
+- [x] Identify the main old package/import/command references; a complete repository-wide replacement and historical-reference pass remains part of implementation.
 
 ## Phase 2 — Public identity migration
 
