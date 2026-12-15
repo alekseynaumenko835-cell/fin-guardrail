@@ -1129,6 +1129,23 @@ def test_sqlite_status_triggers_are_created_on_legacy_migration_and_reopen(tmp_p
     connection.close()
 
     SQLiteStore(path)
+
+    # Simulate an older, permissive trigger definition left by an earlier
+    # library version. Reopening must replace it with the current rule.
+    connection = sqlite3.connect(path)
+    connection.execute("DROP TRIGGER trg_reservations_valid_status_update")
+    connection.execute(
+        """
+        CREATE TRIGGER trg_reservations_valid_status_update
+        BEFORE UPDATE OF status ON reservations
+        BEGIN
+            SELECT 1;
+        END
+        """
+    )
+    connection.commit()
+    connection.close()
+
     SQLiteStore(path)
 
     connection = sqlite3.connect(path)
