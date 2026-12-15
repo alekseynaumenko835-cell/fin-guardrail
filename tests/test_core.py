@@ -905,3 +905,22 @@ def test_provider_success_lost_response_reconciles_without_second_execution(tmp_
     assert blocked.value.code == "duplicate_idempotency_key"
     assert provider_execution_count == ["provider-success-key"]
     assert restarted_guard.daily_spent == Decimal("20")
+
+
+def test_protect_rejects_non_callable_with_clear_type_error():
+    guard = make_guard()
+    with pytest.raises(TypeError, match="func must be callable"):
+        guard.protect(None)
+
+
+def test_protect_rejects_callable_without_inspectable_signature():
+    guard = make_guard()
+
+    class OpaqueCallable:
+        __signature__ = "not-a-signature"
+
+        def __call__(self, recipient, amount):
+            return "must not run"
+
+    with pytest.raises(TypeError, match="inspectable signature"):
+        guard.protect(OpaqueCallable())
