@@ -14,7 +14,7 @@ This section describes changes on the 0.4.0 release-candidate branch. It is not 
 - Structured audit events with stable reason codes and namespace-scoped filtering.
 - Reservation and audit-history retention controls, plus dry-run-first SQLite compaction.
 - `finguard` CLI commands for reservations, events, database diagnostics, and reconciliation.
-- Optional LangChain `StructuredTool` and official MCP SDK v2 server-tool adapters.
+- Optional LangChain `StructuredTool` and official MCP SDK 2.3+ server-tool adapters.
 - Runnable simulated-payment example and expanded integration, recovery, and concurrency tests.
 - CI coverage for Python 3.9–3.13, linting, coverage reporting, and clean wheel installation.
 
@@ -39,7 +39,7 @@ This section describes changes on the 0.4.0 release-candidate branch. It is not 
 ### Compatibility
 
 - The base package supports Python 3.9 and newer with Pydantic v2 (`pydantic>=2.0.0,<3.0.0`); Pydantic v3 is not yet supported.
-- The MCP integration requires Python 3.11 or newer and the official MCP SDK v2.
+- The MCP integration requires Python 3.11 or newer and the official MCP SDK 2.3+.
 - LangChain integration is optional and supports `langchain-core>=0.3.0,<2.0.0`; CI explicitly checks the 0.3.0 and 1.9.5 lines on Python 3.11 and 3.13.
 - Existing SQLite reservations are migrated as committed to preserve previously accounted spend.
 
