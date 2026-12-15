@@ -1191,7 +1191,7 @@ def test_sqlite_uncertain_audit_failure_keeps_pending_hold_and_key(tmp_path):
     @guard.protect
     def blind_retry(recipient, amount):
         provider_calls.append(get_current_idempotency_key())
-        return "must not execute"
+        return "executed after verified release"
 
     with pytest.raises(SecurityViolation) as blocked:
         blind_retry(
@@ -1292,5 +1292,5 @@ def test_sqlite_reconciliation_audit_failure_preserves_pending_hold_and_key(
 
     assert blind_retry(
         "vendor", Decimal("20"), idempotency_key="reconcile-audit-key"
-    ) == "must not execute"
+     ) == "executed after verified release"
     assert provider_calls == ["reconcile-audit-key", "reconcile-audit-key"]
