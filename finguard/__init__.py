@@ -348,11 +348,12 @@ class FinGuard:
     def _set_reservation_status(self, reservation_id, status):
         allowed_from = SQLiteStore.ALLOWED_TRANSITIONS[status]
         if self.store is not None:
-            record = self.store.set_status(
+            # The status transition is the durable operation. Do not make
+            # its success depend on a separate budget refresh that can fail
+            # after the transaction has already committed.
+            return self.store.set_status(
                 self.namespace, reservation_id, status
             )
-            self.daily_spent = self.store.daily_spent(self.namespace)
-            return record
 
         with self._lock:
             record = self._memory_reservations.get(reservation_id)
