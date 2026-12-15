@@ -189,8 +189,7 @@ def test_protected_signature_exposes_keyword_only_idempotency_key():
     ) == ("vendor", Decimal("2.50"), "default")
 
 
-@pytest.mark.asyncio
-async def test_async_protected_signature_exposes_keyword_only_idempotency_key():
+def test_async_protected_signature_exposes_keyword_only_idempotency_key():
     guard = make_guard()
 
     async def pay(recipient, amount):
@@ -203,8 +202,8 @@ async def test_async_protected_signature_exposes_keyword_only_idempotency_key():
         inspect.Parameter.KEYWORD_ONLY
     )
     assert signature.parameters["idempotency_key"].default is None
-    assert await protected(
-        "vendor", "3.50", idempotency_key="async-signature-key"
+    assert asyncio.run(
+        protected("vendor", "3.50", idempotency_key="async-signature-key")
     ) == ("vendor", Decimal("3.50"))
 
 
