@@ -1,0 +1,92 @@
+# FinGuard 0.4.0 Release Plan
+
+Living checklist for the hardening release after 0.3.0.
+
+> **Status (2026-12-15): NOT READY TO RELEASE.** Work is on draft PR #4, branch `hardening/0.4.0-core-audit`. PR is open and unmerged. `main` is unchanged. Package metadata remains `0.3.0`; 0.4.0 has not been published.
+
+## Release dashboard
+
+| Area | Current state | Remaining gate |
+|---|---|---|
+| Core policy and reservations | Implemented on PR branch | Final review |
+| SQLite persistence and recovery | Implemented; edge-case audit ongoing | Finish provider/crash recovery audit |
+| Agent integrations | LangChain and MCP adapters implemented | Review compatibility and bypass boundaries |
+| Audit and operations | Events, CLI, doctor, retention and compaction implemented | Final operator-workflow review |
+| CI and packaging | Latest PR CI passed 8/8 | Re-run on final candidate |
+| Versioning and publication | Not started | Changelog, version bump, build, tag and publish |
+
+## 1. Completed on the release-candidate branch
+
+These changes are in PR #4, not in the published 0.3.0 package.
+
+- [x] Deterministic recipient, amount, transaction-count, velocity and daily-budget policy checks.
+- [x] Decimal-based arithmetic checks and stable machine-readable security error codes.
+- [x] Sync/async protected calls with signature/default handling.
+- [x] Reject lazy generator and async-generator execution paths that could escape reservation accounting.
+- [x] Reservation lifecycle: `pending`, `committed`, `uncertain`, `released`.
+- [x] Conservative handling of exceptions, timeouts, cancellation and process crashes.
+- [x] Explicit operator reconciliation; pending/uncertain reservations are not released automatically.
+- [x] Same-host SQLite persistence, atomic reservation checks and cross-process concurrency tests.
+- [x] SQLite lifecycle triggers, legacy migration coverage and doctor validation.
+- [x] Idempotency-key tombstones, explicit history pruning and dry-run-first SQLite compaction.
+- [x] Structured audit events, reason-code filtering and minimized sensitive data.
+- [x] CLI for reservations, events, doctor and reconciliation.
+- [x] Provider idempotency-key context helper for sync and async calls.
+- [x] Optional LangChain StructuredTool and MCP server-tool adapters, with integration tests.
+- [x] Runnable simulated-payment demo and expanded README/SECURITY documentation.
+- [x] CI matrix for Python 3.9–3.13, lint and package build/install checks.
+- [x] Idempotent repeated reconciliation: same terminal outcome is a no-op; conflicting outcome is rejected.
+
+## 2. Verification evidence
+
+- [x] Latest recorded PR workflow: **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13).
+- [x] Python 3.13 result: **125 passed**.
+- [x] Verified PR head at that run: `6636222e31970fc4fc3e4550ca9e15ae9c59b081`.
+- [ ] Re-run the complete workflow after all remaining changes.
+- [ ] Review final diff for API, compatibility, security and documentation regressions.
+
+Passing CI is evidence that the checked suite passes; it is not proof of production security or external-provider correctness.
+
+## 3. Remaining release blockers
+
+### P0 — External-provider recovery and idempotency
+
+- [ ] Audit every path from reservation creation through provider call to local commit.
+- [ ] Test provider success followed by lost response, timeout, cancellation and process termination.
+- [ ] Test application restart and retry using the same provider idempotency key.
+- [ ] Test reconciliation of pending/uncertain records, including repeated and conflicting operator decisions.
+- [ ] Confirm docs require provider-side idempotency for safe retries; do not claim distributed exactly-once execution.
+- [ ] Document a concrete provider-adapter pattern and limitations of `get_current_idempotency_key()`.
+
+### P0 — Release quality and compatibility
+
+- [ ] Review public API/error-code stability, Python 3.9+ support and optional dependency behavior.
+- [ ] Run the complete suite and inspect coverage on the final candidate.
+- [ ] Review CLI behavior, read-only doctor, migration compatibility and backup/recovery guidance.
+- [ ] Align README, SECURITY.md, examples and package metadata with actual capabilities.
+- [ ] Final security-boundary review: direct provider routes, original tool references, database write access and multi-host limits remain explicit.
+
+### P0 — Prepare and publish 0.4.0
+
+- [ ] Add a changelog with user-visible changes, migration notes and limitations.
+- [ ] Change `pyproject.toml` from `0.3.0` to `0.4.0` only after release-candidate approval.
+- [ ] Build wheel and source distribution; inspect contents and install both in a clean environment.
+- [ ] Obtain maintainer approval to mark PR #4 ready and merge it. Do not merge without explicit approval.
+- [ ] After merge approval, create the `v0.4.0` tag/release and release notes.
+- [ ] Publish to PyPI only after verifying tag, artifacts and publishing workflow.
+- [ ] Install the published package in a clean environment and verify quickstart and demo.
+- [ ] Announce the release and update docs/badges if needed.
+
+## 4. Post-0.4.0 roadmap — not release blockers
+
+- [ ] Human-in-the-loop approval hooks.
+- [ ] Additional native agent/tool integrations beyond LangChain and MCP.
+- [ ] Shared-state backend for multi-host deployments (SQLite remains single-host).
+- [ ] More provider-specific examples and integration test harnesses.
+- [ ] Adoption feedback, issue triage and docs improvements based on real users.
+
+## 5. Release decision rule
+
+0.4.0 is release-ready only when every P0 item is complete, final-candidate CI is green, package artifacts install cleanly, limitations are documented, and the maintainer explicitly approves merge and publication.
+
+**Current decision: NOT READY.** The branch contains substantial implementation and passing CI, but provider-recovery audit and release preparation remain open.
