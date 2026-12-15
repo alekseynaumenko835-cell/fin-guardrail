@@ -11,7 +11,7 @@ from typing import Callable, Dict, List, Optional, Set, Tuple
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
-from .storage import SQLiteStore, SecurityViolation
+from .storage import SecurityViolation, SQLiteStore
 
 
 class MathAuditError(SecurityViolation):
@@ -191,7 +191,11 @@ class FinGuard:
     def list_events(self, event_type=None, outcome=None, limit=100,
                     reason_code=None):
         """List newest namespace events with optional filters (maximum 1000)."""
-        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
+        if (
+            not isinstance(limit, int)
+            or isinstance(limit, bool)
+            or not 1 <= limit <= 1000
+        ):
             raise ValueError("limit must be an integer between 1 and 1000")
         if self.store is not None:
             return self.store.list_events(
@@ -303,7 +307,8 @@ class FinGuard:
                 "outcome": status,
                 "reason_code": (
                     "wrapped_call_raised" if status == "uncertain"
-                    else "wrapped_call_returned" if status == "committed" and old_status == "pending"
+                    else "wrapped_call_returned"
+                    if status == "committed" and old_status == "pending"
                     else "operator_reconciliation"
                 ),
                 "reservation_id": reservation_id,
