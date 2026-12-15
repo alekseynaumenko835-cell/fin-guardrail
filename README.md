@@ -128,6 +128,8 @@ def send_payment(recipient, amount):
 
 Each worker must use the same database file, namespace, and policy limits to share a budget. SQLite transactions make reservations atomic between local processes. Use a different namespace for an independent budget. SQLite is not a multi-host distributed database; do not use a network filesystem for coordination.
 
+SQLite also installs database triggers that reject invalid reservation status changes, including attempts to rewrite terminal records through direct SQL updates. These triggers enforce the documented lifecycle against accidental or unsupported writes; they are **not a tamper-proof security boundary**. Anyone who can modify the database file or its schema can bypass or remove them. Protect filesystem access, retain provider-side authorization/idempotency, and treat the provider as the source of truth.
+
 ## LangChain integration
 
 Install the optional integration extra:
