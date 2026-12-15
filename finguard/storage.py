@@ -93,16 +93,18 @@ class SQLiteStore:
                     "WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
                 ).fetchall()
             }
+            existing_reservation_columns = (
+                {
+                    row[1] for row in connection.execute(
+                        "PRAGMA table_info(reservations)"
+                    ).fetchall()
+                }
+                if "reservations" in existing_tables else set()
+            )
             required_tables = {
                 "namespace_policies", "reservations",
                 "idempotency_keys", "audit_events",
             }
-            if existing_tables and not required_tables.issubset(existing_tables):
-                missing_tables = sorted(required_tables - existing_tables)
-                raise ValueError(
-                    "Unsupported SQLite schema: existing database is missing "
-                    "required FinGuard tables: %s" % ", ".join(missing_tables)
-                )
 
             connection.execute(
                 """
@@ -179,6 +181,32 @@ class SQLiteStore:
                         "Unsupported SQLite schema: table %s is missing required "
                         "columns: %s" % (table, ", ".join(missing))
                     )
+
+            # The supported pre-status legacy format may contain just the
+            # reservations table, or namespace_policies plus reservations.
+            # All other partial schemas fail closed after column validation,
+            # so malformed single-table schemas retain their precise error.
+            legacy_schema = (
+                "reservations" in existing_tables
+                and existing_tables.issubset(
+                    {"namespace_policies", "reservations"}
+                )
+                and {
+                    "id", "namespace", "amount", "created_at",
+                    "utc_day", "idempotency_key",
+                }.issubset(existing_reservation_columns)
+                and "status" not in existing_reservation_columns
+            )
+            if (
+                existing_tables
+                and not required_tables.issubset(existing_tables)
+                and not legacy_schema
+            ):
+                missing_tables = sorted(required_tables - existing_tables)
+                raise ValueError(
+                    "Unsupported SQLite schema: existing database is missing "
+                    "required FinGuard tables: %s" % ", ".join(missing_tables)
+                )
 
             connection.execute(
                 """
