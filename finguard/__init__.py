@@ -98,6 +98,8 @@ class FinGuard:
     def __init__(self, policy: AgentSecurityPolicy,
                  store: Optional[SQLiteStore] = None,
                  namespace: str = "default"):
+        if not isinstance(policy, AgentSecurityPolicy):
+            raise TypeError("policy must be an AgentSecurityPolicy instance")
         if not isinstance(namespace, str) or not namespace.strip():
             raise ValueError("namespace must be a non-empty string")
         if store is not None and not isinstance(store, SQLiteStore):
