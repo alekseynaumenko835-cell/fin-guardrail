@@ -2,7 +2,7 @@
 
 Living checklist for the hardening release after 0.3.0.
 
-> **Status (2026-12-15): CANDIDATE VERIFIED; AWAITING MAINTAINER RELEASE APPROVAL.** Work remains on draft PR #4, branch `hardening/0.4.0-core-audit`. PR is open and unmerged. `main` is unchanged. Package metadata is `0.4.0`; CI-built artifacts passed archive inspection and clean installation. Nothing has been tagged or published.
+> **Status (2026-12-15): PR #4 MERGED; POST-MERGE CI GREEN; AWAITING RELEASE APPROVAL.** The 0.4.0 candidate is merged into `main` at `b7a163e4cda5535c28ffa1d07d0dcc8198ea47d7`. Post-merge workflow `49476715267` completed successfully with 12/12 jobs. Package metadata is `0.4.0`; candidate wheel and sdist passed archive inspection and clean installation before merge. No 0.4.0 tag, GitHub Release, or PyPI publication has been created.
 
 ## Release dashboard
 
@@ -17,7 +17,7 @@ Living checklist for the hardening release after 0.3.0.
 
 ## 1. Completed on the release-candidate branch
 
-These changes are in PR #4, not in the published 0.3.0 package.
+These changes are merged into `main` by PR #4; they are not yet in a published package.
 
 - [x] Deterministic recipient, amount, transaction-count, velocity and daily-budget policy checks.
 - [x] Decimal-based arithmetic checks and stable machine-readable security error codes.
@@ -103,8 +103,8 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 - [x] Add a changelog draft with user-visible changes, migration notes and limitations (`CHANGELOG.md`; explicitly marked Unreleased).
 - [x] Set `pyproject.toml` to `0.4.0` on the draft candidate branch after completing the provider-recovery audit and reviewing the current compatibility matrix. This is candidate metadata only; it is not a release or publication.
 - [x] Build wheel and source distribution; inspect required package files in both archives; install each into a separate clean environment and verify package metadata plus `finguard.FinGuard` import. CI #286 passed.
-- [ ] Obtain maintainer approval to mark PR #4 ready and merge it. Do not merge without explicit approval.
-- [ ] After merge approval, create the `v0.4.0` tag/release and release notes.
+- [x] Obtain explicit maintainer approval, mark PR #4 ready, and merge it into `main` (merge commit `b7a163e4cda5535c28ffa1d07d0dcc8198ea47d7`).
+- [ ] Obtain separate explicit approval, then create the `v0.4.0` tag/GitHub Release and release notes.
 - [ ] Publish to PyPI only after verifying tag, artifacts and publishing workflow.
 - [ ] Install the published package in a clean environment and verify quickstart and demo.
 - [ ] Announce the release and update docs/badges if needed.
@@ -121,7 +121,7 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 
 0.4.0 is release-ready only when every P0 item is complete, final-candidate CI is green, package artifacts install cleanly, limitations are documented, and the maintainer explicitly approves merge and publication.
 
-**Current decision: CANDIDATE VERIFIED — NOT PUBLISHED.** All technical P0 candidate checks are complete on the current branch. Release execution remains gated on explicit maintainer approval to mark PR #4 ready/merge, create the tag, and publish to PyPI.
+**Current decision: MERGED CANDIDATE VERIFIED — NOT RELEASED.** PR #4 is merged and post-merge CI is green. The remaining gates are separate explicit approval for the `v0.4.0` tag/GitHub Release, separate approval for PyPI publication, then clean-install verification of the published package.
 
 - [x] Candidate head `fa4c5638717a1064ac07b49404542f1a4c8fe4e6` passed workflow `49473655819` (CI #271); **12/12 jobs successful**. Coverage reports **189 passed, 92% total coverage** (846 statements, 65 missed). Python 3.9–3.13, lint, clean wheel build/install, and the pinned LangChain Core 0.3.0/1.9.5 × Python 3.11/3.13 compatibility matrix with MCP SDK 2.3.0 passed. This candidate includes the reconciliation-audit fault-injection regression test, proving a failed release audit cannot free the budget hold or idempotency key.
 
