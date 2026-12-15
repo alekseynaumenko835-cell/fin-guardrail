@@ -157,6 +157,17 @@ def test_protect_supports_keyword_arguments():
     )
 
 
+def test_protect_applies_default_policy_arguments_before_execution():
+    guard = make_guard()
+
+    @guard.protect
+    def pay(recipient="vendor", amount="12.50"):
+        return recipient, amount
+
+    assert pay() == ("vendor", Decimal("12.50"))
+    assert guard.daily_spent == Decimal("12.50")
+
+
 def test_protect_supports_keyword_only_parameters():
     guard = make_guard()
 
