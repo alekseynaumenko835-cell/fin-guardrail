@@ -471,7 +471,13 @@ class FinGuard:
         """
         if not callable(func):
             raise TypeError("func must be callable")
-        if inspect.isgeneratorfunction(func) or inspect.isasyncgenfunction(func):
+        callable_impl = getattr(func, "__call__", None)
+        if (
+            inspect.isgeneratorfunction(func)
+            or inspect.isasyncgenfunction(func)
+            or inspect.isgeneratorfunction(callable_impl)
+            or inspect.isasyncgenfunction(callable_impl)
+        ):
             raise TypeError(
                 "Generator functions are not supported by FinGuard.protect"
             )
@@ -515,7 +521,11 @@ class FinGuard:
             bound.arguments["amount"] = value
             return bound, reservation_id, idempotency_key
 
-        if inspect.iscoroutinefunction(func):
+        is_async_callable = (
+            inspect.iscoroutinefunction(func)
+            or inspect.iscoroutinefunction(callable_impl)
+        )
+        if is_async_callable:
             @wraps(func)
             async def async_wrapper(*args, **kwargs):
                 bound, reservation_id, idempotency_key = prepare_call(
