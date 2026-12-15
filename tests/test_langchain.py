@@ -83,6 +83,35 @@ def test_sync_structured_tool_blocks_unapproved_recipient_before_call():
     assert calls == []
 
 
+def test_original_tool_remains_unprotected_and_must_not_be_exposed():
+    calls = []
+
+    def pay(recipient: str, amount: Decimal) -> str:
+        calls.append((recipient, amount))
+        return "payment submitted"
+
+    original = StructuredTool.from_function(
+        func=pay,
+        name="send_payment",
+        description="Submit a payment.",
+    )
+    protected = protect_langchain_tool(make_guard(), original)
+
+    # The adapter intentionally returns a protected copy; it cannot revoke
+    # references to the original tool or its underlying function.
+    with pytest.raises(SecurityViolation, match="unauthorized recipient"):
+        protected.invoke({"recipient": "unlisted_vendor", "amount": "10"})
+    assert calls == []
+
+    # This demonstrates the boundary: exposing the original to an agent
+    # would let it bypass the policy. Applications must expose only 'protected'.
+    assert original.invoke({
+        "recipient": "unlisted_vendor",
+        "amount": "10",
+    }) == "payment submitted"
+    assert calls == [("unlisted_vendor", Decimal("10"))]
+
+
 def test_async_structured_tool_is_guarded():
     calls = []
 
