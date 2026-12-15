@@ -112,10 +112,10 @@ The demo uses a temporary SQLite database, so it can be run repeatedly without l
 After installing FinGuardrail, use the `fin-guardrail` command to inspect a local SQLite ledger and reconcile reservations:
 
 ```bash
-finguardrail reservations --db ./var/finguardrail.sqlite3 --namespace payments --status uncertain
-finguardrail events --db ./var/finguardrail.sqlite3 --namespace payments --reason-code daily_budget_exceeded
-finguardrail doctor --db ./var/finguardrail.sqlite3
-finguardrail reconcile --db ./var/finguardrail.sqlite3 --namespace payments 42 --outcome succeeded
+fin-guardrail reservations --db ./var/finguardrail.sqlite3 --namespace payments --status uncertain
+fin-guardrail events --db ./var/finguardrail.sqlite3 --namespace payments --reason-code daily_budget_exceeded
+fin-guardrail doctor --db ./var/finguardrail.sqlite3
+fin-guardrail reconcile --db ./var/finguardrail.sqlite3 --namespace payments 42 --outcome succeeded
 ```
 
 The CLI never prints raw idempotency keys. `doctor` opens the database read-only, checks SQLite integrity, required tables and columns, and the expected reservation lifecycle triggers, and does not create a missing database. It reports missing or replaced triggers instead of silently repairing them. Reconciliation is an explicit operator action: use `succeeded` only after confirming execution, and `not_executed` only after confirming that the external operation did not happen. The CLI does not contact a payment provider or determine the external outcome.
@@ -173,7 +173,7 @@ finally:
 
 The backup must be treated as one complete database, including reservations, namespace policies, audit events, and the `idempotency_keys` tombstone table. Do not export only the visible reservation rows: that can discard duplicate-key protection.
 
-To restore, stop every process that uses the ledger, preserve the current database for investigation, and restore the complete backup before restarting workers. Then run `finguardrail doctor --db ./var/finguardrail.sqlite3` and inspect pending/uncertain reservations. A backup is only a point-in-time snapshot: it may not contain operations performed after it was taken. Before allowing new provider calls after a restore, compare the snapshot with provider-side transaction history and reconcile any operations that occurred after the backup. Never infer that a missing local row means the provider operation did not happen.
+To restore, stop every process that uses the ledger, preserve the current database for investigation, and restore the complete backup before restarting workers. Then run `fin-guardrail doctor --db ./var/finguardrail.sqlite3` and inspect pending/uncertain reservations. A backup is only a point-in-time snapshot: it may not contain operations performed after it was taken. Before allowing new provider calls after a restore, compare the snapshot with provider-side transaction history and reconcile any operations that occurred after the backup. Never infer that a missing local row means the provider operation did not happen.
 
 Keep backups access-controlled, encrypted, and on a separate failure domain. Test restoration periodically; a backup that has never been restored is not a verified recovery plan.
 
@@ -429,7 +429,7 @@ The GitHub Actions test workflow runs the test suite on Python 3.9–3.13.
 
 ## Roadmap
 
-The release checklist and current 0.5.0 status are tracked in [RELEASE_PLAN.md](RELEASE_PLAN.md).
+The release checklist and current 0.5.0 status are tracked in [RELEASE_PLAN_0.5.0.md](RELEASE_PLAN_0.5.0.md).
 
 - [x] Decimal-based math audit
 - [x] Recipient allowlisting and transaction limits
