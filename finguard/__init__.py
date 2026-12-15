@@ -18,6 +18,25 @@ _CURRENT_IDEMPOTENCY_KEY: ContextVar[Optional[str]] = ContextVar(
     "finguard_idempotency_key", default=None
 )
 
+def _signature_with_idempotency_key(signature):
+    """Expose the consumed key to tools that inspect call signatures."""
+    parameters = list(signature.parameters.values())
+    key_parameter = inspect.Parameter(
+        "idempotency_key",
+        kind=inspect.Parameter.KEYWORD_ONLY,
+        default=None,
+        annotation=Optional[str],
+    )
+    var_keyword_index = next(
+        (
+            index for index, parameter in enumerate(parameters)
+            if parameter.kind is inspect.Parameter.VAR_KEYWORD
+        ),
+        len(parameters),
+    )
+    parameters.insert(var_keyword_index, key_parameter)
+    return signature.replace(parameters=parameters)
+
 
 def get_current_idempotency_key() -> Optional[str]:
     """Return the idempotency key for the currently executing protected call.
@@ -558,6 +577,9 @@ class FinGuard:
                     return result
                 finally:
                     _CURRENT_IDEMPOTENCY_KEY.reset(token)
+            async_wrapper.__signature__ = _signature_with_idempotency_key(
+                signature
+            )
             return async_wrapper
 
         @wraps(func)
@@ -585,6 +607,7 @@ class FinGuard:
                 return result
             finally:
                 _CURRENT_IDEMPOTENCY_KEY.reset(token)
+        wrapper.__signature__ = _signature_with_idempotency_key(signature)
         return wrapper
 
 
