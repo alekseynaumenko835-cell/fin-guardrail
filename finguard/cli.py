@@ -56,7 +56,18 @@ def _print_json(value):
 
 def _doctor(path):
     uri = path.resolve().as_uri() + "?mode=ro"
-    connection = sqlite3.connect(uri, uri=True)
+    try:
+        connection = sqlite3.connect(uri, uri=True)
+    except sqlite3.Error as exc:
+        return {
+            "database": str(path),
+            "sqlite_version": sqlite3.sqlite_version,
+            "integrity_check": "unavailable",
+            "required_tables_present": False,
+            "missing_tables": [],
+            "error": str(exc),
+            "ok": False,
+        }
     try:
         integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
         tables = {
@@ -65,9 +76,11 @@ def _doctor(path):
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-        required = {"reservations", "idempotency_keys", "audit_events"}
+        required = {
+            "namespace_policies", "reservations", "idempotency_keys", "audit_events"
+        }
         missing = sorted(required - tables)
-        result = {
+        return {
             "database": str(path),
             "sqlite_version": sqlite3.sqlite_version,
             "integrity_check": integrity,
@@ -75,7 +88,16 @@ def _doctor(path):
             "missing_tables": missing,
             "ok": integrity == "ok" and not missing,
         }
-        return result
+    except sqlite3.Error as exc:
+        return {
+            "database": str(path),
+            "sqlite_version": sqlite3.sqlite_version,
+            "integrity_check": "error",
+            "required_tables_present": False,
+            "missing_tables": [],
+            "error": str(exc),
+            "ok": False,
+        }
     finally:
         connection.close()
 
@@ -90,10 +112,13 @@ def main(argv=None):
         print("Database file does not exist: %s" % path, file=sys.stderr)
         return 2
 
+    diagnostics = _doctor(path)
     if args.command == "doctor":
-        result = _doctor(path)
-        _print_json(result)
-        return 0 if result["ok"] else 1
+        _print_json(diagnostics)
+        return 0 if diagnostics["ok"] else 1
+    if not diagnostics["ok"]:
+        _print_json(diagnostics)
+        return 1
 
     store = SQLiteStore(path)
     if args.command == "reservations":
