@@ -10,6 +10,22 @@ from pathlib import Path
 from .storage import SecurityViolation, SQLiteStore
 
 
+def _namespace(value):
+    if not value.strip():
+        raise argparse.ArgumentTypeError("namespace must not be empty")
+    return value
+
+
+def _bounded_limit(value):
+    try:
+        limit = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("limit must be an integer") from exc
+    if not 1 <= limit <= 1000:
+        raise argparse.ArgumentTypeError("limit must be between 1 and 1000")
+    return limit
+
+
 def _parser():
     parser = argparse.ArgumentParser(
         prog="finguard",
@@ -22,19 +38,21 @@ def _parser():
         command.add_argument(
             "--db", required=True, help="Path to the FinGuard SQLite database"
         )
-        command.add_argument("--namespace", default="default")
+        command.add_argument(
+            "--namespace", type=_namespace, default="default"
+        )
 
     reservations = commands.choices["reservations"]
     reservations.add_argument(
         "--status", choices=SQLiteStore.VALID_STATUSES, default=None
     )
-    reservations.add_argument("--limit", type=int, default=100)
+    reservations.add_argument("--limit", type=_bounded_limit, default=100)
 
     events = commands.choices["events"]
     events.add_argument("--event-type", default=None)
     events.add_argument("--outcome", default=None)
     events.add_argument("--reason-code", default=None)
-    events.add_argument("--limit", type=int, default=100)
+    events.add_argument("--limit", type=_bounded_limit, default=100)
 
     reconcile = commands.choices["reconcile"]
     reconcile.add_argument("reservation_id", type=int)
@@ -120,47 +138,50 @@ def main(argv=None):
         _print_json(diagnostics)
         return 1
 
-    store = SQLiteStore(path)
-    if args.command == "reservations":
-        records = store.list_reservations(
-            args.namespace, status=args.status, limit=args.limit
-        )
-        # The CLI intentionally never prints raw idempotency keys.
-        for record in records:
-            key = record.pop("idempotency_key", None)
-            record["idempotency_key_present"] = key is not None
-        _print_json(records)
-        return 0
+    try:
+        store = SQLiteStore(path)
+        if args.command == "reservations":
+            records = store.list_reservations(
+                args.namespace, status=args.status, limit=args.limit
+            )
+            # The CLI intentionally never prints raw idempotency keys.
+            for record in records:
+                key = record.pop("idempotency_key", None)
+                record["idempotency_key_present"] = key is not None
+            _print_json(records)
+            return 0
 
-    if args.command == "events":
-        records = store.list_events(
-            args.namespace,
-            event_type=args.event_type,
-            outcome=args.outcome,
-            reason_code=args.reason_code,
-            limit=args.limit,
-        )
-        _print_json(records)
-        return 0
+        if args.command == "events":
+            records = store.list_events(
+                args.namespace,
+                event_type=args.event_type,
+                outcome=args.outcome,
+                reason_code=args.reason_code,
+                limit=args.limit,
+            )
+            _print_json(records)
+            return 0
 
-    if args.command == "reconcile":
-        target = "committed" if args.outcome == "succeeded" else "released"
-        try:
+        if args.command == "reconcile":
+            target = "committed" if args.outcome == "succeeded" else "released"
             record = store.set_status(
                 args.namespace,
                 args.reservation_id,
                 target,
                 ("pending", "uncertain"),
             )
-        except SecurityViolation as exc:
-            print(str(exc), file=sys.stderr)
-            return 1
-        _print_json({
-            "reservation_id": record["id"],
-            "status": record["status"],
-            "outcome": args.outcome,
-        })
-        return 0
+            _print_json({
+                "reservation_id": record["id"],
+                "status": record["status"],
+                "outcome": args.outcome,
+            })
+            return 0
+    except SecurityViolation as exc:
+        print("%s [%s]" % (str(exc), exc.code), file=sys.stderr)
+        return 1
+    except (sqlite3.Error, OSError, ValueError) as exc:
+        print("FinGuard database operation failed: %s" % exc, file=sys.stderr)
+        return 1
 
     parser.error("unsupported command")
     return 2
