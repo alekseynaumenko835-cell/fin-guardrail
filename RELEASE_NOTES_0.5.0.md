@@ -43,7 +43,7 @@ The distribution name and installation command do not change:
 python -m pip install --upgrade fin-guardrail
 ```
 
-Before upgrading, back up any SQLite ledger. The rename does not intentionally change the SQLite schema or reservation data format. The branch includes a regression test using a manually reconstructed 0.4.0-schema-compatible database fixture; it is not a database file captured from an actual 0.4.0 installation. Run the new `fin-guardrail doctor --db PATH` command after upgrading and verify the ledger against provider-side records where relevant.
+Before upgrading, back up any SQLite ledger. The rename does not intentionally change the SQLite schema or reservation data format. CI installs the published `fin-guardrail==0.4.0` package in an isolated target, creates a real SQLite ledger using the 0.4.0 API, then installs the 0.5.0 candidate and verifies that spend, reservation state, audit history, and idempotency protection are preserved. Run the new `fin-guardrail doctor --db PATH` command after upgrading and verify the ledger against provider-side records where relevant.
 
 ## Compatibility and scope
 
@@ -55,10 +55,10 @@ Before upgrading, back up any SQLite ledger. The rename does not intentionally c
 
 ## Candidate verification
 
-The candidate branch passed all 12 GitHub Actions jobs on commit `d8b1b5cbfa577ac6fb312f0e3319240c9c37ad62`. This includes the Python 3.9–3.13 test matrix, lint, coverage, package build/install, and LangChain/MCP compatibility checks.
+The latest candidate commit `6d1736cd5494087d0cd780a325643128624226e4` passed all 13 GitHub Actions jobs. This includes the Python 3.9–3.13 test matrix, lint, coverage, wheel/sdist build and clean installation, LangChain/MCP compatibility, and the real 0.4.0-to-0.5.0 SQLite upgrade-compatibility job.
 
-This result applies to that commit. Any later source or workflow changes require a fresh CI run.
+Any later source or workflow changes require a fresh CI run.
 
 ## Publication
 
-No `v0.5.0` tag, GitHub Release, merge to `main`, or PyPI upload has been performed.
+No merge to `main`, `v0.5.0` tag, GitHub Release, or PyPI upload has been performed.
