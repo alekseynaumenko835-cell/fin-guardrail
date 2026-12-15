@@ -85,7 +85,7 @@ class FinGuard:
         self.policy = policy
         self.store = store
         self.namespace = namespace
-        self.daily_spent = (
+        self._daily_spent = (
             store.daily_spent(namespace) if store is not None else Decimal("0")
         )
         self.tx_timestamps: List[float] = []
@@ -96,6 +96,17 @@ class FinGuard:
         self._next_reservation_id = 1
         self._next_event_id = 1
         self._lock = threading.RLock()
+
+    @property
+    def daily_spent(self) -> Decimal:
+        """Return current namespace spend, refreshing persistent state."""
+        if self.store is not None:
+            return self.store.daily_spent(self.namespace)
+        return self._daily_spent
+
+    @daily_spent.setter
+    def daily_spent(self, value: Decimal) -> None:
+        self._daily_spent = value
 
     @staticmethod
     def _as_decimal(value, label: str) -> Decimal:
