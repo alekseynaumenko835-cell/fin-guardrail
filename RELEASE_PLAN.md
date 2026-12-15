@@ -12,7 +12,7 @@ Living checklist for the hardening release after 0.3.0.
 | SQLite persistence and recovery | Implemented; crash/provider recovery tests exist | Finish full provider-path audit |
 | Agent integrations | LangChain and MCP adapters implemented and tested | Final compatibility and boundary sign-off |
 | Audit and operations | Events, CLI, doctor, retention and compaction implemented | Final operator-workflow and backup review |
-| CI and packaging | Latest workflow `49473260008` (CI #267) passed 12/12 on PR head `6bfb274aec43e7f6d0700a27bc9ec0a048eafa1d`; coverage: 188 passed, 92% (846 statements, 65 missed); Python 3.9–3.13, pinned LangChain/MCP compatibility matrix, lint and clean wheel build/install passed. | Re-run CI after any further candidate changes; final-candidate verification remains open |
+| CI and packaging | Latest workflow `49473655819` (CI #271) passed 12/12 on PR head `fa4c5638717a1064ac07b49404542f1a4c8fe4e6`; coverage: 189 passed, 92% (846 statements, 65 missed); Python 3.9–3.13, pinned LangChain/MCP compatibility matrix, lint and clean wheel build/install passed. | Re-run CI after any further candidate changes; final-candidate verification remains open |
 | Versioning and publication | Draft changelog added; package remains 0.3.0 | Final approval, version bump, artifact verification, tag and publish |
 
 ## 1. Completed on the release-candidate branch
@@ -46,6 +46,7 @@ These changes are in PR #4, not in the published 0.3.0 package.
 - [x] Cover provider-confirmed success followed by local commit-storage failure both before and after the committed state is persisted; verify the reservation remains held and duplicate retry is blocked until operator reconciliation.
 - [x] Roll back in-memory reservation, spend accounting, active idempotency key and creation-event bookkeeping when the reservation audit event fails; verify provider is not called and a later retry succeeds.
 - [x] Inject a SQLite audit-write failure while recording provider uncertainty; verify the status transition rolls back, the reservation remains `pending`, its spend hold and idempotency key remain occupied, blind retry is blocked, and operator reconciliation succeeds after the audit fault is removed.
+- [x] Inject a SQLite audit-write failure during `reconcile(..., outcome="not_executed")`; verify the release transition and idempotency-key deletion roll back together, the pending hold and key continue blocking retries, and the key becomes reusable only after the audit fault is removed and reconciliation commits.
 
 ## 2. Verification evidence
 
@@ -115,3 +116,5 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 0.4.0 is release-ready only when every P0 item is complete, final-candidate CI is green, package artifacts install cleanly, limitations are documented, and the maintainer explicitly approves merge and publication.
 
 **Current decision: NOT READY.** The branch contains substantial implementation and passing CI, but provider-recovery audit, final compatibility sign-off, and final-candidate verification remain open.
+
+- [x] Candidate head `fa4c5638717a1064ac07b49404542f1a4c8fe4e6` passed workflow `49473655819` (CI #271); **12/12 jobs successful**. Coverage reports **189 passed, 92% total coverage** (846 statements, 65 missed). Python 3.9–3.13, lint, clean wheel build/install, and the pinned LangChain Core 0.3.0/1.9.5 × Python 3.11/3.13 compatibility matrix with MCP SDK 2.3.0 passed. This candidate includes the reconciliation-audit fault-injection regression test, proving a failed release audit cannot free the budget hold or idempotency key.
