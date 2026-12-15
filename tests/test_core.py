@@ -5,7 +5,13 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from finguard import AgentSecurityPolicy, FinGuard, MathAuditError, SecurityViolation
+from finguard import (
+    AgentSecurityPolicy,
+    FinGuard,
+    MathAuditError,
+    SecurityViolation,
+    get_current_idempotency_key,
+)
 
 
 def make_guard(**overrides):
@@ -490,3 +496,73 @@ def test_protect_rejects_optional_reserved_idempotency_key():
 
     with pytest.raises(ValueError, match="reserved field 'idempotency_key'"):
         guard.protect(pay)
+
+
+def test_current_idempotency_key_is_available_only_during_protected_call():
+    guard = make_guard()
+
+    @guard.protect
+    def pay(recipient, amount):
+        return get_current_idempotency_key()
+
+    assert pay(
+        "vendor", Decimal("1"), idempotency_key="provider-key-001"
+    ) == "provider-key-001"
+    assert get_current_idempotency_key() is None
+    assert pay("vendor", Decimal("1")) is None
+    assert get_current_idempotency_key() is None
+
+
+def test_current_idempotency_key_is_context_local_for_async_calls():
+    guard = make_guard()
+
+    @guard.protect
+    async def pay(recipient, amount):
+        await asyncio.sleep(0)
+        return get_current_idempotency_key()
+
+    result = asyncio.run(
+        pay("vendor", Decimal("1"), idempotency_key="async-provider-key")
+    )
+    assert result == "async-provider-key"
+    assert get_current_idempotency_key() is None
+
+
+def test_current_idempotency_key_is_reset_when_protected_call_raises():
+    guard = make_guard()
+
+    @guard.protect
+    def fail(recipient, amount):
+        assert get_current_idempotency_key() == "failing-provider-key"
+        raise RuntimeError("provider failed")
+
+    with pytest.raises(RuntimeError, match="provider failed"):
+        fail("vendor", Decimal("1"), idempotency_key="failing-provider-key")
+    assert get_current_idempotency_key() is None
+
+
+def test_nested_protected_calls_restore_outer_idempotency_key():
+    guard = make_guard()
+
+    @guard.protect
+    def inner(recipient, amount):
+        return get_current_idempotency_key()
+
+    @guard.protect
+    def outer(recipient, amount):
+        before = get_current_idempotency_key()
+        nested = inner(
+            "vendor", Decimal("1"), idempotency_key="inner-provider-key"
+        )
+        after = get_current_idempotency_key()
+        return before, nested, after
+
+    result = outer(
+        "vendor", Decimal("1"), idempotency_key="outer-provider-key"
+    )
+    assert result == (
+        "outer-provider-key",
+        "inner-provider-key",
+        "outer-provider-key",
+    )
+    assert get_current_idempotency_key() is None
