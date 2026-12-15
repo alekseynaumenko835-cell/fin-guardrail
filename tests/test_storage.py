@@ -1529,3 +1529,36 @@ def test_sqlite_online_backup_preserves_reservations_and_idempotency_tombstones(
         restored.reserve_with_id(
             "backup", "1", "committed-key", "100", 10, "policy-v1"
         )
+
+
+def test_sqlite_policy_signature_ignores_recipient_order(tmp_path):
+    path = tmp_path / "recipient-order.sqlite3"
+    first_policy = AgentSecurityPolicy(
+        max_single_tx_usd=Decimal("100"),
+        max_daily_spend_usd=Decimal("100"),
+        max_tx_per_minute=10,
+        approved_recipients=("vendor_a", "vendor_b"),
+    )
+    second_policy = AgentSecurityPolicy(
+        max_single_tx_usd=Decimal("100"),
+        max_daily_spend_usd=Decimal("100"),
+        max_tx_per_minute=10,
+        approved_recipients=("vendor_b", "vendor_a"),
+    )
+
+    first = FinGuard(first_policy, store=SQLiteStore(path), namespace="shared")
+
+    @first.protect
+    def first_payment(recipient, amount):
+        return "ok"
+
+    first_payment("vendor_a", Decimal("10"))
+
+    second = FinGuard(second_policy, store=SQLiteStore(path), namespace="shared")
+
+    @second.protect
+    def second_payment(recipient, amount):
+        return "ok"
+
+    second_payment("vendor_b", Decimal("10"))
+    assert second.daily_spent == Decimal("20")
