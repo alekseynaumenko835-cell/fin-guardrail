@@ -1,0 +1,98 @@
+import asyncio
+from decimal import Decimal
+
+import pytest
+from langchain_core.tools import StructuredTool
+
+from finguard import AgentSecurityPolicy, FinGuard, SecurityViolation
+from finguard.integrations.langchain import protect_langchain_tool
+
+
+def make_guard():
+    return FinGuard(
+        AgentSecurityPolicy(
+            max_single_tx_usd=Decimal("100"),
+            max_daily_spend_usd=Decimal("150"),
+            max_tx_per_minute=5,
+            approved_recipients=("approved_vendor",),
+        )
+    )
+
+
+def test_sync_structured_tool_is_guarded_and_accepts_idempotency_key():
+    calls = []
+
+    def pay(recipient: str, amount: Decimal) -> str:
+        calls.append((recipient, amount))
+        return "payment submitted"
+
+    original = StructuredTool.from_function(
+        func=pay,
+        name="send_payment",
+        description="Submit a payment.",
+    )
+    protected = protect_langchain_tool(make_guard(), original)
+
+    assert protected.invoke({
+        "recipient": "approved_vendor",
+        "amount": "25.00",
+        "idempotency_key": "invoice-001",
+    }) == "payment submitted"
+    assert calls == [("approved_vendor", Decimal("25.00"))]
+    assert "idempotency_key" in protected.args_schema.model_fields
+
+    with pytest.raises(SecurityViolation, match="Duplicate idempotency_key"):
+        protected.invoke({
+            "recipient": "approved_vendor",
+            "amount": "25.00",
+            "idempotency_key": "invoice-001",
+        })
+    assert len(calls) == 1
+
+
+def test_sync_structured_tool_blocks_unapproved_recipient_before_call():
+    calls = []
+
+    def pay(recipient: str, amount: Decimal) -> str:
+        calls.append(recipient)
+        return "payment submitted"
+
+    original = StructuredTool.from_function(
+        func=pay,
+        name="send_payment",
+        description="Submit a payment.",
+    )
+    protected = protect_langchain_tool(make_guard(), original)
+
+    with pytest.raises(SecurityViolation, match="unauthorized recipient"):
+        protected.invoke({"recipient": "unlisted_vendor", "amount": "10"})
+    assert calls == []
+
+
+def test_async_structured_tool_is_guarded():
+    calls = []
+
+    async def pay(recipient: str, amount: Decimal) -> str:
+        calls.append((recipient, amount))
+        return "async payment submitted"
+
+    original = StructuredTool.from_function(
+        coroutine=pay,
+        name="send_payment_async",
+        description="Submit a payment asynchronously.",
+    )
+    protected = protect_langchain_tool(make_guard(), original)
+
+    result = asyncio.run(protected.ainvoke({
+        "recipient": "approved_vendor",
+        "amount": "12.50",
+        "idempotency_key": "async-invoice-001",
+    }))
+
+    assert result == "async payment submitted"
+    assert calls == [("approved_vendor", Decimal("12.50"))]
+
+
+def test_adapter_rejects_non_structured_tool():
+    with pytest.raises(TypeError, match="StructuredTool"):
+        protect_langchain_tool(make_guard(), object())
