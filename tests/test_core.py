@@ -347,3 +347,9 @@ def test_audit_events_can_filter_by_reason_code():
     assert len(blocked) == 1
     assert blocked[0]["event_type"] == "decision.blocked"
     assert guard.list_events(reason_code="unknown_reason") == []
+
+
+
+def test_audit_event_filter_preserves_positional_limit_compatibility():
+    guard = make_guard()
+    assert guard.list_events(None, None, 1) == []
