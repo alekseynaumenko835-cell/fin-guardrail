@@ -1058,6 +1058,34 @@ def test_sqlite_triggers_reject_direct_sql_reservation_state_bypasses(tmp_path):
     assert guard.daily_spent == Decimal("10")
 
 
+    @guard.protect
+    def uncertain_payment(recipient, amount):
+        raise TimeoutError("provider outcome unknown")
+
+    with pytest.raises(TimeoutError):
+        uncertain_payment(
+            "vendor", Decimal("3"), idempotency_key="trigger-uncertain-key"
+        )
+    uncertain = guard.list_reservations()[0]
+    assert uncertain["status"] == "uncertain"
+
+    connection = sqlite3.connect(path)
+    try:
+        with pytest.raises(
+            sqlite3.IntegrityError,
+            match="invalid reservation status transition",
+        ):
+            connection.execute(
+                "UPDATE reservations SET status = 'pending' "
+                "WHERE namespace = ? AND id = ?",
+                ("payments", uncertain["id"]),
+            )
+        connection.rollback()
+    finally:
+        connection.close()
+    assert guard.list_reservations()[0]["status"] == "uncertain"
+
+
 def test_sqlite_status_triggers_are_created_on_legacy_migration_and_reopen(tmp_path):
     import sqlite3
 
