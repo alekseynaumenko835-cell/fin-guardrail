@@ -43,7 +43,9 @@ class AgentSecurityPolicy(BaseModel):
     @field_validator("max_tx_per_minute", mode="before")
     @classmethod
     def require_integer_rate_limit(cls, value):
-        if isinstance(value, bool) or not isinstance(value, int):
+        if isinstance(value, bool):
+            raise ValueError("boolean values are not valid policy limits")
+        if not isinstance(value, int):
             raise ValueError("max_tx_per_minute must be an integer")
         return value
 
