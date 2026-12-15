@@ -247,6 +247,42 @@ def test_cli_doctor_detects_invalid_persisted_reservation_status(
         {"id": 1, "status": "mystery"}
     ]
 
+
+def test_cli_doctor_detects_null_persisted_reservation_status(
+    tmp_path, capsys
+):
+    path = tmp_path / "null-status.sqlite3"
+    connection = sqlite3.connect(path)
+    connection.executescript(
+        """
+        CREATE TABLE namespace_policies (
+            namespace TEXT PRIMARY KEY, policy_signature TEXT NOT NULL
+        );
+        CREATE TABLE reservations (
+            id INTEGER PRIMARY KEY, namespace TEXT, amount TEXT,
+            created_at REAL, utc_day TEXT, idempotency_key TEXT, status TEXT
+        );
+        CREATE TABLE idempotency_keys (
+            namespace TEXT, key_hash TEXT, reservation_id INTEGER, created_at REAL
+        );
+        CREATE TABLE audit_events (
+            id INTEGER PRIMARY KEY, namespace TEXT, created_at REAL,
+            event_type TEXT, outcome TEXT, reason_code TEXT, reservation_id INTEGER
+        );
+        INSERT INTO reservations
+            (id, namespace, amount, created_at, utc_day, status)
+        VALUES (1, 'payments', '5', 1.0, '2026-12-15', NULL);
+        """
+    )
+    connection.commit()
+    connection.close()
+
+    assert main(["doctor", "--db", str(path)]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["invalid_reservation_statuses"] == [
+        {"id": 1, "status": None}
+    ]
+
 def test_cli_doctor_detects_missing_or_replaced_lifecycle_triggers(
     tmp_path, capsys
 ):
