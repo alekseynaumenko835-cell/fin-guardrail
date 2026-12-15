@@ -922,6 +922,47 @@ def test_legacy_sqlite_migration_is_repeatable_and_preserves_key_tombstones(tmp_
 
 
 
+def test_sqlite_rejects_partial_schema_without_recreating_missing_tables(tmp_path):
+    import sqlite3
+
+    path = str(tmp_path / "partial-schema.sqlite3")
+    connection = sqlite3.connect(path)
+    connection.execute(
+        """
+        CREATE TABLE namespace_policies (
+            namespace TEXT PRIMARY KEY,
+            policy_signature TEXT NOT NULL
+        )
+        """
+    )
+    connection.execute(
+        "INSERT INTO namespace_policies(namespace, policy_signature) VALUES (?, ?)",
+        ("preserve-me", "existing-policy"),
+    )
+    connection.commit()
+    connection.close()
+
+    with pytest.raises(ValueError, match="missing required FinGuard tables"):
+        SQLiteStore(path)
+
+    connection = sqlite3.connect(path)
+    tables = {
+        row[0] for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name NOT LIKE 'sqlite_%'"
+        )
+    }
+    preserved = connection.execute(
+        "SELECT policy_signature FROM namespace_policies WHERE namespace = ?",
+        ("preserve-me",),
+    ).fetchone()
+    connection.close()
+
+    # Fail closed without filling in missing tables or changing existing data.
+    assert tables == {"namespace_policies"}
+    assert preserved == ("existing-policy",)
+
+
 def test_sqlite_legacy_migration_is_serialized_across_process_startup(tmp_path):
     import sqlite3
     from datetime import datetime, timezone
