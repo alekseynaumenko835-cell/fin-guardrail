@@ -22,11 +22,11 @@ finguard = "finguard.cli:main"
 [project.optional-dependencies]
 test = [
     "pytest>=7.0.0",
-    "langchain-core>=0.3.0,<1.0.0",
+    "langchain-core>=0.3.0,<2.0.0",
     "mcp>=2.0,<3; python_version >= '3.11'"
 ]
 langchain = [
-    "langchain-core>=0.3.0,<1.0.0"
+    "langchain-core>=0.3.0,<2.0.0"
 ]
 mcp = [
     "mcp>=2.0,<3; python_version >= '3.11'"
