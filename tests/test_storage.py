@@ -1564,6 +1564,68 @@ def test_sqlite_policy_signature_ignores_recipient_order(tmp_path):
     assert second.daily_spent == Decimal("20")
 
 
+def test_sqlite_policy_signature_migrates_legacy_recipient_order(tmp_path):
+    import json
+    import sqlite3
+
+    path = tmp_path / "legacy-policy-order.sqlite3"
+    policy = AgentSecurityPolicy(
+        max_single_tx_usd=Decimal("100"),
+        max_daily_spend_usd=Decimal("100"),
+        max_tx_per_minute=10,
+        approved_recipients=("vendor_b", "vendor_a"),
+    )
+    first = FinGuard(policy, store=SQLiteStore(path), namespace="legacy-policy")
+
+    @first.protect
+    def first_payment(recipient, amount):
+        return "ok"
+
+    first_payment("vendor_b", Decimal("10"))
+
+    # This is the exact 0.3.x serialization: recipient order was preserved.
+    legacy_signature = json.dumps(
+        {
+            "max_single_tx_usd": "100",
+            "max_daily_spend_usd": "100",
+            "max_tx_per_minute": 10,
+            "approved_recipients": ["vendor_b", "vendor_a"],
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    connection = sqlite3.connect(path)
+    connection.execute(
+        "UPDATE namespace_policies SET policy_signature = ? "
+        "WHERE namespace = ?",
+        (legacy_signature, "legacy-policy"),
+    )
+    connection.commit()
+    connection.close()
+
+    upgraded = FinGuard(
+        policy, store=SQLiteStore(path), namespace="legacy-policy"
+    )
+
+    @upgraded.protect
+    def second_payment(recipient, amount):
+        return "ok"
+
+    assert second_payment("vendor_a", Decimal("10")) == "ok"
+    assert upgraded.daily_spent == Decimal("20")
+
+    connection = sqlite3.connect(path)
+    try:
+        stored = connection.execute(
+            "SELECT policy_signature FROM namespace_policies "
+            "WHERE namespace = ?",
+            ("legacy-policy",),
+        ).fetchone()[0]
+    finally:
+        connection.close()
+    assert json.loads(stored)["approved_recipients"] == ["vendor_a", "vendor_b"]
+
+
 def test_sqlite_reservation_uses_one_timestamp_for_utc_day(
     tmp_path, monkeypatch
 ):
