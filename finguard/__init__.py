@@ -422,6 +422,10 @@ class FinGuard:
         The optional idempotency_key keyword is consumed by FinGuard and is
         deliberately not forwarded to the wrapped function.
         """
+        if inspect.isgeneratorfunction(func) or inspect.isasyncgenfunction(func):
+            raise TypeError(
+                "Generator functions are not supported by FinGuard.protect"
+            )
         signature = inspect.signature(func)
         parameters = signature.parameters
         if "recipient" not in parameters or "amount" not in parameters:
