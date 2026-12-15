@@ -12,7 +12,7 @@ Living checklist for the hardening release after 0.3.0.
 | SQLite persistence and recovery | Implemented; crash/provider recovery tests exist | Finish full provider-path audit |
 | Agent integrations | LangChain and MCP adapters implemented and tested | Final compatibility and boundary sign-off |
 | Audit and operations | Events, CLI, doctor, retention and compaction implemented | Final operator-workflow and backup review |
-| CI and packaging | Workflow `49472581904` (CI #263) passed 12/12 on PR head `b1cc2b7ee0e79b4c005e1e01ebddd6cc24f40dc7`; coverage job: 187 passed, 92% total coverage (846 statements, 67 missed); Python 3.9–3.13 and pinned LangChain/MCP compatibility matrix passed; lint and clean wheel build/install passed | Re-run CI after any further candidate changes; final-candidate verification remains open |
+| CI and packaging | Latest workflow `49472782893` (CI #265) passed 12/12 on PR head `efa2706da22532119d83315254e8e5f83f155284`; coverage: 187 passed, 92% (846 statements, 67 missed); Python 3.9–3.13, pinned LangChain/MCP compatibility matrix, lint and clean wheel build/install passed. CI #264 also passed 12/12. | Re-run CI after any further candidate changes; final-candidate verification remains open |
 | Versioning and publication | Draft changelog added; package remains 0.3.0 | Final approval, version bump, artifact verification, tag and publish |
 
 ## 1. Completed on the release-candidate branch
@@ -60,6 +60,7 @@ These changes are in PR #4, not in the published 0.3.0 package.
 - [x] Candidate head `5d775057a4b9665d5e5b4a941475fba7d258d1a7` passed workflow `49466915581`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13). The coverage job reports **181 passed, 92% total coverage** (823 statements, 67 missed). This run includes the 0.3.x SQLite policy-signature compatibility fix and its regression test.
 - [x] Candidate head `8d11ff8b2804642a0d6a82511873b87cde2da94a` passed workflow `49471920762` (CI #259); **12/12 jobs successful**. Coverage job reports **186 passed, 92% total coverage** (831 statements, 67 missed). Python 3.9 reports 176 passed and 10 skipped; Python 3.11 reports 186 passed. Lint, wheel build/clean install, and the pinned LangChain Core 0.3.0/1.9.5 × Python 3.11/3.13 compatibility matrix with MCP SDK 2.3.0 passed. This candidate includes the provider-success/local-commit-storage-failure regression test.
 - [x] Candidate head `b1cc2b7ee0e79b4c005e1e01ebddd6cc24f40dc7` passed workflow `49472581904` (CI #263); **12/12 jobs successful**. Coverage job reports **187 passed, 92% total coverage** (846 statements, 67 missed). Python 3.9–3.13, lint, wheel build/clean install, and the pinned LangChain Core 0.3.0/1.9.5 × Python 3.11/3.13 compatibility matrix with MCP SDK 2.3.0 passed. This candidate includes rollback of an in-memory reservation if its creation audit event fails, plus a regression test proving the provider is not called and a retry can succeed.
+- [x] Candidate head `efa2706da22532119d83315254e8e5f83f155284` passed workflow `49472782893` (CI #265); **12/12 jobs successful**. Coverage reports **187 passed, 92% total coverage** (846 statements, 67 missed). Python 3.9–3.13, lint, clean wheel build/install, and the pinned LangChain Core 0.3.0/1.9.5 × Python 3.11/3.13 compatibility matrix with MCP SDK 2.3.0 passed. This run verifies the release-plan documentation update after the in-memory audit rollback regression.
 - [ ] Review final diff for API, compatibility, security and documentation regressions.
 - [x] Pass the pinned LangChain/MCP compatibility matrix: LangChain Core 0.3.0 and 1.9.5 on Python 3.11 and 3.13, with MCP SDK 2.3.0 minimum (MCP 2.0.0 excluded: its Client stdio API is incompatible with the current transport test).
 
@@ -79,11 +80,13 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 
 ### P0 — Release quality and compatibility
 
-- [ ] Complete review of public API/error-code stability, Python 3.9+ support and optional dependency behavior. Static review covers sync/async wrappers, positional/keyword-only/default binding, context-local idempotency keys, adapter schemas and lazy optional imports; CI has exercised Python 3.9–3.13 and the current LangChain/MCP dependency versions. Final compatibility and API stability sign-off remains open.
+- [x] Complete static review of public API/error-code stability and optional dependency behavior: exported symbols, stable error-code tests, sync/async wrappers, positional/keyword-only/default binding, context-local idempotency keys, adapter schemas and lazy optional imports were inspected. CI exercises Python 3.9–3.13 and the current LangChain/MCP dependency versions.
+- [ ] Final compatibility/API stability sign-off on the final release candidate remains open.
 - [x] Confirm the expanded LangChain range (`langchain-core>=0.3.0,<2.0.0`) using the pinned compatibility matrix; constrain Pydantic to v2 (`pydantic>=2.0.0,<3.0.0`) and verify both adapters against Pydantic 2.14.4.
 - [ ] Run the complete suite and inspect coverage on the final candidate.
 - [x] Review CLI behavior, read-only doctor and migration compatibility; document SQLite online backup/restore, sensitive ledger handling and point-in-time reconciliation, with a backup-integrity regression test.
-- [ ] Final security-boundary review: direct provider routes, original tool references, database write access and multi-host limits remain explicit. Application-level wrappers cannot revoke alternate routes; deployment guidance must make this boundary unambiguous.
+- [x] Review security-boundary documentation and adapter behavior: LangChain returns protected copies and MCP protects registered dispatch only; direct provider routes, original tool references, database write access and multi-host limits are explicitly outside the boundary. README and SECURITY guidance state these limitations. This is a scope/documentation review, not a formal security audit.
+
 - [ ] Review the new changelog and all release-facing documentation against the final public API.
 
 ### P0 — Prepare and publish 0.4.0
