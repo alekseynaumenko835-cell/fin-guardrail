@@ -478,7 +478,9 @@ def test_sqlite_compaction_reclaims_pruned_history_and_keeps_live_state(tmp_path
     )
     connection.execute(
         "UPDATE reservations SET status = 'committed' "
-        "WHERE namespace = 'maintenance' AND status = 'pending'"
+        "WHERE namespace = 'maintenance' AND status = 'pending' "
+        "AND created_at = ? AND utc_day = ?",
+        (old_time, old_day),
     )
     connection.commit()
     connection.close()
