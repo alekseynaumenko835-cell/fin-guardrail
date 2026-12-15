@@ -18,6 +18,7 @@ _CURRENT_IDEMPOTENCY_KEY: ContextVar[Optional[str]] = ContextVar(
     "finguard_idempotency_key", default=None
 )
 
+
 def _signature_with_idempotency_key(signature):
     """Expose the consumed key to tools that inspect call signatures."""
     parameters = list(signature.parameters.values())
