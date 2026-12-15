@@ -49,6 +49,15 @@ def protect_mcp_tool(
         if not callable(func):
             raise TypeError("the decorated MCP tool must be callable")
 
+        callable_impl = getattr(func, "__call__", None)
+        if (
+            inspect.isgeneratorfunction(func)
+            or inspect.isasyncgenfunction(func)
+            or inspect.isgeneratorfunction(callable_impl)
+            or inspect.isasyncgenfunction(callable_impl)
+        ):
+            raise TypeError("MCP tools must not be generator functions")
+
         signature = inspect.signature(func)
         parameters = signature.parameters
         missing = {"recipient", "amount"} - set(parameters)
@@ -89,7 +98,11 @@ def protect_mcp_tool(
         updated_parameters.insert(var_keyword_index, key_parameter)
         mcp_signature = signature.replace(parameters=updated_parameters)
 
-        if inspect.iscoroutinefunction(func):
+        is_async_callable = (
+            inspect.iscoroutinefunction(func)
+            or inspect.iscoroutinefunction(callable_impl)
+        )
+        if is_async_callable:
             @wraps(func)
             async def bridge(*args, **kwargs):
                 kwargs.pop("idempotency_key", None)
