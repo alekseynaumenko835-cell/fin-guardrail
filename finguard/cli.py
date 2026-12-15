@@ -19,7 +19,9 @@ def _parser():
 
     for name in ("reservations", "events", "reconcile", "doctor"):
         command = commands.add_parser(name)
-        command.add_argument("--db", required=True, help="Path to the FinGuard SQLite database")
+        command.add_argument(
+            "--db", required=True, help="Path to the FinGuard SQLite database"
+        )
         command.add_argument("--namespace", default="default")
 
     reservations = commands.choices["reservations"]
