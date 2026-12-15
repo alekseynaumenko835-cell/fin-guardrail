@@ -324,7 +324,16 @@ class FinGuard:
 
         with self._lock:
             record = self._memory_reservations.get(reservation_id)
-            if record is None or record["status"] not in allowed_from:
+            if record is None:
+                raise SecurityViolation(
+                    "Reservation not found or no longer in a reconcilable state",
+                    code="reservation_state_conflict",
+                )
+            # Repeating the same terminal reconciliation is a safe no-op.
+            # A different terminal outcome still conflicts and cannot rewrite history.
+            if record["status"] == status and status in ("committed", "released"):
+                return dict(record)
+            if record["status"] not in allowed_from:
                 raise SecurityViolation(
                     "Reservation not found or no longer in a reconcilable state",
                     code="reservation_state_conflict",
