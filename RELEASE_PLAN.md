@@ -28,6 +28,7 @@ These changes are in PR #4, not in the published 0.3.0 package.
 - [x] Explicit operator reconciliation; pending/uncertain reservations are not released automatically.
 - [x] Same-host SQLite persistence, atomic reservation checks and cross-process concurrency tests.
 - [x] SQLite lifecycle triggers, legacy migration coverage and doctor validation.
+- [x] Serialize concurrent legacy migrations; reject partial schemas and invalid or NULL reservation states without silently rewriting data.
 - [x] Idempotency-key tombstones, explicit history pruning and dry-run-first SQLite compaction.
 - [x] Structured audit events, reason-code filtering and minimized sensitive data.
 - [x] CLI for reservations, events, doctor and reconciliation.
@@ -39,8 +40,9 @@ These changes are in PR #4, not in the published 0.3.0 package.
 
 ## 2. Verification evidence
 
-- [x] Latest candidate PR workflow: `49458426523`, head `4518c9dac10d666958020591615883d185c7a05a`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13).
+- [x] Latest candidate PR workflow: `49459245817`, head `e1bd1c14c62d29786bce5d5ed6703cf97f18a4d7`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13).
 - [x] Latest candidate test matrix: all five supported Python versions passed; coverage and clean wheel/sdist build/install passed.
+- [x] Concurrent legacy-migration startup, partial-schema rollback, and invalid/NULL reservation-state checks are included in the candidate suite.
 - [x] Earlier recovery-test workflow: `49457369146`, head `ef2577e8e89e4bec480b251490a98344bb41f885`; all 8 jobs successful.
 - [ ] Re-run the complete workflow after remaining code or documentation changes.
 - [ ] Review final diff for API, compatibility, security and documentation regressions.
