@@ -4,15 +4,16 @@ from decimal import Decimal
 
 import pytest
 
-try:
-    from mcp.server import MCPServer
-except ImportError:
-    MCPServer = None
-
-pytestmark = pytest.mark.skipif(MCPServer is None, reason="MCP SDK is optional")
-
 from finguard import AgentSecurityPolicy, FinGuard, SecurityViolation
 from finguard.integrations.mcp import protect_mcp_tool
+
+
+def make_server(name):
+    try:
+        from mcp.server import MCPServer
+    except ImportError:
+        pytest.skip("MCP SDK is optional")
+    return MCPServer(name)
 
 
 def make_guard():
@@ -29,7 +30,7 @@ def make_guard():
 def test_registered_mcp_dispatch_is_guarded_and_exposes_idempotency_key():
     calls = []
     guard = make_guard()
-    server = MCPServer("FinGuard test server")
+    server = make_server("FinGuard test server")
 
     @protect_mcp_tool(guard, server, name="send_payment")
     def send_payment(recipient: str, amount: int) -> str:
@@ -80,7 +81,7 @@ def test_mcp_dispatch_blocks_unapproved_recipient_before_side_effect():
 def test_async_mcp_tool_is_guarded_at_server_dispatch():
     calls = []
     guard = make_guard()
-    server = MCPServer("FinGuard async test server")
+    server = make_server("FinGuard async test server")
 
     @protect_mcp_tool(guard, server, name="send_payment")
     async def send_payment(recipient: str, amount: int) -> str:
@@ -98,7 +99,7 @@ def test_async_mcp_tool_is_guarded_at_server_dispatch():
 
 def test_adapter_rejects_missing_guard_fields_and_reserved_key():
     guard = make_guard()
-    server = MCPServer("FinGuard validation server")
+    server = make_server("FinGuard validation server")
 
     with pytest.raises(TypeError, match="recipient and amount"):
         @protect_mcp_tool(guard, server)
