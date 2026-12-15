@@ -97,7 +97,8 @@ class SQLiteStore:
             # upgrade never silently gives back previously reserved budget.
             if "status" not in columns:
                 connection.execute(
-                    "ALTER TABLE reservations ADD COLUMN status TEXT NOT NULL DEFAULT 'committed'"
+                    "ALTER TABLE reservations ADD COLUMN status TEXT NOT NULL "
+                    "DEFAULT 'committed'"
                 )
 
             connection.execute("DROP INDEX IF EXISTS idx_reservations_namespace_key")
@@ -189,12 +190,14 @@ class SQLiteStore:
             ).fetchone()
             if configured is None:
                 connection.execute(
-                    "INSERT INTO namespace_policies(namespace, policy_signature) VALUES (?, ?)",
+                    "INSERT INTO namespace_policies(namespace, policy_signature) "
+                    "VALUES (?, ?)",
                     (namespace, policy_signature),
                 )
             elif configured[0] != policy_signature:
                 raise SecurityViolation(
-                    "Policy mismatch for SQLite namespace; use identical limits and recipients"
+                    "Policy mismatch for SQLite namespace; use identical limits "
+                    "and recipients"
                 )
 
             key_hash = None
@@ -255,7 +258,8 @@ class SQLiteStore:
             connection.execute(
                 """
                 INSERT INTO audit_events
-                    (namespace, created_at, event_type, outcome, reason_code, reservation_id)
+                    (namespace, created_at, event_type, outcome, reason_code, "
+                    "reservation_id)
                 VALUES (?, ?, 'reservation.created', 'allowed', NULL, ?)
                 """,
                 (namespace, now, reservation_id),
@@ -346,7 +350,11 @@ class SQLiteStore:
         """Return the newest reservation records for a namespace."""
         if status is not None and status not in self.VALID_STATUSES:
             raise ValueError("Invalid reservation status")
-        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
+        if (
+            not isinstance(limit, int)
+            or isinstance(limit, bool)
+            or not 1 <= limit <= 1000
+        ):
             raise ValueError("limit must be an integer between 1 and 1000")
         connection = self._connect()
         try:
@@ -538,7 +546,10 @@ class SQLiteStore:
                     (namespace, created_at, event_type, outcome, reason_code, reservation_id)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                (namespace, time.time(), event_type, outcome, reason_code, reservation_id),
+                (
+                    namespace, time.time(), event_type, outcome,
+                    reason_code, reservation_id,
+                ),
             )
             return cursor.lastrowid
         finally:
