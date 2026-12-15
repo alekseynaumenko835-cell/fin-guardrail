@@ -5,7 +5,10 @@ import pytest
 from langchain_core.tools import StructuredTool
 
 from finguard import AgentSecurityPolicy, FinGuard, SecurityViolation
-from finguard.integrations.langchain import protect_langchain_tool
+from finguard.integrations.langchain import (
+    protect_langchain_tool,
+    protect_langchain_tools,
+)
 
 
 def make_guard():
@@ -134,6 +137,53 @@ def test_async_structured_tool_is_guarded():
 
     assert result == "async payment submitted"
     assert calls == [("approved_vendor", Decimal("12.50"))]
+
+
+def test_batch_adapter_returns_protected_copies_for_agent_tool_list():
+    calls = []
+
+    def pay(recipient: str, amount: Decimal) -> str:
+        calls.append(recipient)
+        return "submitted"
+
+    def lookup(recipient: str, amount: Decimal) -> str:
+        return "looked up"
+
+    original_payment = StructuredTool.from_function(
+        func=pay, name="send_payment", description="Submit a payment."
+    )
+    original_lookup = StructuredTool.from_function(
+        func=lookup, name="lookup_payment", description="Look up a payment."
+    )
+
+    protected_tools = protect_langchain_tools(
+        make_guard(), [original_payment, original_lookup]
+    )
+
+    assert len(protected_tools) == 2
+    assert protected_tools[0] is not original_payment
+    assert protected_tools[1] is not original_lookup
+    with pytest.raises(SecurityViolation, match="unauthorized recipient"):
+        protected_tools[0].invoke({
+            "recipient": "unlisted_vendor",
+            "amount": "10",
+        })
+    assert calls == []
+
+
+def test_batch_adapter_rejects_duplicate_tool_names():
+    def pay(recipient: str, amount: Decimal) -> str:
+        return "submitted"
+
+    first = StructuredTool.from_function(
+        func=pay, name="send_payment", description="First tool."
+    )
+    second = StructuredTool.from_function(
+        func=pay, name="send_payment", description="Second tool."
+    )
+
+    with pytest.raises(ValueError, match="unique"):
+        protect_langchain_tools(make_guard(), [first, second])
 
 
 def test_adapter_rejects_non_structured_tool():
