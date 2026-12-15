@@ -1,6 +1,7 @@
 """Durable SQLite-backed reservation storage for FinGuard."""
 
 import hashlib
+import math
 import os
 import sqlite3
 import time
@@ -53,8 +54,13 @@ class SQLiteStore:
             raise ValueError("path must be a non-empty filesystem path")
         if str(path) == ":memory:":
             raise ValueError("SQLiteStore requires a file-backed database")
-        if not isinstance(timeout, (int, float)) or timeout <= 0:
-            raise ValueError("timeout must be positive")
+        if (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(timeout)
+            or timeout <= 0
+        ):
+            raise ValueError("timeout must be a finite positive number")
         self.path = os.fspath(path)
         self.timeout = float(timeout)
         parent = os.path.dirname(os.path.abspath(self.path))
