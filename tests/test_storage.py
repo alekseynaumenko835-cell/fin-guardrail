@@ -1042,6 +1042,21 @@ def test_sqlite_triggers_reject_direct_sql_reservation_state_bypasses(tmp_path):
                 VALUES ('payments', '1', 1.0, '2026-01-01', 'committed')
                 """
             )
+        connection.execute(
+            """
+            INSERT INTO reservations
+                (namespace, amount, created_at, utc_day)
+            VALUES ('payments', '1', 1.0, '2026-01-01')
+            """
+        )
+        inserted_status = connection.execute(
+            """
+            SELECT status FROM reservations
+            WHERE namespace = 'payments' AND amount = '1'
+            ORDER BY id DESC LIMIT 1
+            """
+        ).fetchone()[0]
+        assert inserted_status == "pending"
         with pytest.raises(sqlite3.IntegrityError, match="invalid reservation status"):
             connection.execute(
                 "UPDATE reservations SET status = 'approved' "
