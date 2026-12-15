@@ -182,6 +182,48 @@ The adapter supports synchronous and asynchronous `StructuredTool` functions. It
 
 The adapter currently accepts Pydantic-backed `StructuredTool` instances with named `recipient` and `amount` arguments. Use `protect_langchain_tools(guard, tools)` to prepare a complete agent tool list; it returns protected copies and rejects duplicate tool names. It does not wrap arbitrary LangChain `BaseTool` implementations. **This adapter is not a sandbox or a capability boundary:** it returns a protected copy and cannot revoke references to the original tool, its underlying function, or other code paths that can perform the same action. Keep the original tool and function private to your application and give agents only the protected copy. If an agent can access the original tool or another unguarded payment path, it can bypass FinGuard; the adapter deliberately does not mutate or disable the original. Provider-side authorization and idempotency remain necessary.
 
+## MCP server integration
+
+Install the optional integration extra (Python 3.11+; official MCP SDK v2):
+
+```bash
+pip install "fin-guardrail[mcp]"
+```
+
+Register financial tools through `protect_mcp_tool`. The decorator passes the protected callable to the MCP server's own tool registry, so normal MCP `tools/call` dispatch reaches FinGuard before the function runs:
+
+```python
+from decimal import Decimal
+
+from mcp.server import MCPServer
+from finguard import AgentSecurityPolicy, FinGuard
+from finguard.integrations.mcp import protect_mcp_tool
+
+mcp = MCPServer("Payments")
+guard = FinGuard(
+    AgentSecurityPolicy(
+        max_single_tx_usd=Decimal("1000"),
+        max_daily_spend_usd=Decimal("5000"),
+        max_tx_per_minute=3,
+        approved_recipients=("approved_vendor",),
+    )
+)
+
+@protect_mcp_tool(
+    guard,
+    mcp,
+    name="send_payment",
+    description="Submit a payment to an approved recipient.",
+)
+async def send_payment(recipient: str, amount: int) -> str:
+    # Call your provider here.
+    return "Payment request submitted"
+```
+
+The MCP input schema includes an optional `idempotency_key`; FinGuard consumes it and does not forward it to the original function. Both synchronous and asynchronous tools are supported. The adapter requires named `recipient` and `amount` parameters and the official `mcp` SDK v2 `MCPServer` API.
+
+**Scope matters:** this protects calls routed through the registered MCP tool. It does not intercept other server routes, direct calls to the original function, other MCP servers, or direct provider access. Keep unprotected function references and provider clients private; retain provider-side authorization and idempotency. This is a tool-registration integration, not a sandbox or a complete MCP server firewall.
+
 ## What it checks
 
 | Guardrail | Behavior |
@@ -342,6 +384,7 @@ The GitHub Actions test workflow runs the test suite on Python 3.9–3.13.
 - [x] Sync and async decorators
 - [x] Optional SQLite persistence and same-host cross-process atomic reservations
 - [x] Optional LangChain StructuredTool integration
+- [x] Optional MCP Python SDK server-tool integration
 - [ ] Native integrations for other popular AI-agent tool interfaces
 - [ ] Human-in-the-loop approval hooks
 - [x] Structured audit events, decision reason codes, and explicit event retention
