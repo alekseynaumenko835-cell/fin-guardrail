@@ -688,7 +688,7 @@ database_path, marker_path = sys.argv[1], sys.argv[2]
 policy = AgentSecurityPolicy(
     max_single_tx_usd=Decimal("100"),
     max_daily_spend_usd=Decimal("50"),
-    max_tx_per_minute=10,
+    max_tx_per_minute=100,
     approved_recipients=("vendor",),
 )
 guard = FinGuard(
@@ -746,6 +746,52 @@ pay("vendor", Decimal("17.25"), idempotency_key="external-payment-1")
     recovered.reconcile(records[0]["id"], outcome="succeeded")
     assert recovered.list_reservations(status="committed")[0]["id"] == records[0]["id"]
     assert recovered.daily_spent == Decimal("17.25")
+
+
+def test_sqlite_commit_write_failure_keeps_reservation_and_blocks_retry(tmp_path):
+    import sqlite3
+
+    path = str(tmp_path / "commit-write-failure.sqlite3")
+    store = SQLiteStore(path)
+    guard = FinGuard(make_policy(daily="50"), store=store, namespace="commit-failure")
+    original_set_status = store.set_status
+
+    def fail_committed_status(namespace, reservation_id, status, allowed_from):
+        if status == "committed":
+            raise sqlite3.OperationalError("simulated database write failure")
+        return original_set_status(namespace, reservation_id, status, allowed_from)
+
+    store.set_status = fail_committed_status
+    calls = []
+
+    @guard.protect
+    def pay(recipient, amount):
+        calls.append("provider-success")
+        return "provider-success"
+
+    with pytest.raises(SecurityViolation, match="Treat the external outcome as successful"):
+        pay("vendor", Decimal("12.50"), idempotency_key="commit-failure-key")
+
+    assert calls == ["provider-success"]
+    pending = guard.list_reservations(status="pending")
+    assert len(pending) == 1
+    assert pending[0]["amount"] == Decimal("12.50")
+    assert guard.daily_spent == Decimal("12.50")
+
+    store.set_status = original_set_status
+
+    @guard.protect
+    def retry(recipient, amount):
+        calls.append("unexpected-retry")
+        return "unexpected"
+
+    with pytest.raises(SecurityViolation, match="Duplicate"):
+        retry("vendor", Decimal("12.50"), idempotency_key="commit-failure-key")
+    assert calls == ["provider-success"]
+
+    guard.reconcile(pending[0]["id"], outcome="succeeded")
+    assert guard.list_reservations(status="committed")[0]["id"] == pending[0]["id"]
+    assert guard.daily_spent == Decimal("12.50")
 
 def test_sqlite_recovers_pending_hold_after_real_process_crash(tmp_path):
     import subprocess
