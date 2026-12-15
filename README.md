@@ -218,6 +218,11 @@ guard = FinGuard(
 async def send_payment(recipient: str, amount: int) -> str:
     # Call your provider here.
     return "Payment request submitted"
+
+if __name__ == "__main__":
+    # For local development. Use TLS and explicit transport security
+    # configuration when deploying behind a public hostname.
+    mcp.run(transport="streamable-http", host="127.0.0.1", port=8000)
 ```
 
 The MCP input schema includes an optional `idempotency_key`; FinGuard consumes it and does not forward it to the original function. Both synchronous and asynchronous tools are supported. The adapter requires named `recipient` and `amount` parameters and the official `mcp` SDK v2 `MCPServer` API.
