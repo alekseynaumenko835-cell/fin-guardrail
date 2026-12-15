@@ -538,8 +538,9 @@ class SQLiteStore:
         finally:
             connection.close()
 
-    def list_events(self, namespace, event_type=None, outcome=None, limit=100):
-        """Return newest audit events for one namespace."""
+    def list_events(self, namespace, event_type=None, outcome=None,
+                    reason_code=None, limit=100):
+        """Return newest audit events for one namespace with optional filters."""
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
             raise ValueError("limit must be an integer between 1 and 1000")
         clauses = ["namespace = ?"]
@@ -550,6 +551,9 @@ class SQLiteStore:
         if outcome is not None:
             clauses.append("outcome = ?")
             values.append(outcome)
+        if reason_code is not None:
+            clauses.append("reason_code = ?")
+            values.append(reason_code)
         values.append(limit)
         connection = self._connect()
         try:
