@@ -151,7 +151,7 @@ result = protected_tool.invoke({
 
 The adapter supports synchronous and asynchronous `StructuredTool` functions. It returns a copy of the original tool with a protected function and an extended argument model, preserving its existing LangChain configuration (including callbacks, error handlers, response format, metadata, and tags). The copy adds an optional `idempotency_key` input consumed by FinGuard; the original tool and its schema are not modified. Calls through the returned tool pass through the same recipient, amount, velocity, budget, reservation, and audit checks as `@guard.protect`.
 
-The adapter currently accepts Pydantic-backed `StructuredTool` instances with named `recipient` and `amount` arguments. It does not wrap arbitrary LangChain `BaseTool` implementations. Keep the original unprotected tool private to your application and give agents only the protected copy; calling the original tool bypasses FinGuard. Provider-side authorization and idempotency remain necessary.
+The adapter currently accepts Pydantic-backed `StructuredTool` instances with named `recipient` and `amount` arguments. It does not wrap arbitrary LangChain `BaseTool` implementations. **This adapter is not a sandbox or a capability boundary:** it returns a protected copy and cannot revoke references to the original tool, its underlying function, or other code paths that can perform the same action. Keep the original tool and function private to your application and give agents only the protected copy. If an agent can access the original tool or another unguarded payment path, it can bypass FinGuard; the adapter deliberately does not mutate or disable the original. Provider-side authorization and idempotency remain necessary.
 
 ## What it checks
 
