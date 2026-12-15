@@ -66,7 +66,8 @@ def protect_langchain_tool(guard: FinGuard, tool):
     )
     protected_coroutine = (
         guard.protect(original_coroutine)
-        if original_coroutine is not None else None
+        if original_coroutine is not None
+        else None
     )
 
     # Copy the existing tool rather than reconstructing it. This preserves
