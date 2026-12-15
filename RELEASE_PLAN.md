@@ -12,7 +12,7 @@ Living checklist for the hardening release after 0.3.0.
 | SQLite persistence and recovery | Implemented; crash/provider recovery tests exist | Finish full provider-path audit |
 | Agent integrations | LangChain and MCP adapters implemented and tested | Final compatibility and boundary sign-off |
 | Audit and operations | Events, CLI, doctor, retention and compaction implemented | Final operator-workflow and backup review |
-| CI and packaging | Workflow `49468862672` passed 12/12 on head `bd1339a31531631e624c9d41b80238c7ef98ffd6`; 183 tests passed, 92% total coverage; pinned adapter matrix passed | Re-run CI after this documentation update and any later candidate changes |
+| CI and packaging | Workflow `49468862672` passed 12/12 on code head `bd1339a31531631e624c9d41b80238c7ef98ffd6`; 183 tests passed, 92% coverage; initial four adapter combinations passed | Run the expanded matrix including MCP SDK 2.0.0 and re-run CI on the final candidate |
 | Versioning and publication | Draft changelog added; package remains 0.3.0 | Final approval, version bump, artifact verification, tag and publish |
 
 ## 1. Completed on the release-candidate branch
