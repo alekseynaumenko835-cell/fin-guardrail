@@ -15,10 +15,12 @@ from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 from .storage import SecurityViolation, SQLiteStore
 
 
-_CURRENT_IDEMPOTENCY_KEY = ContextVar("finguard_idempotency_key", default=None)
+_CURRENT_IDEMPOTENCY_KEY: ContextVar[Optional[str]] = ContextVar(
+    "finguard_idempotency_key", default=None
+)
 
 
-def get_current_idempotency_key():
+def get_current_idempotency_key() -> Optional[str]:
     """Return the idempotency key for the currently executing protected call.
 
     Use this inside a protected function to pass the same key to an external
