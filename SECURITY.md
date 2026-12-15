@@ -19,8 +19,34 @@ Use GitHub's private vulnerability reporting feature for this repository (the **
 
 Please allow maintainers reasonable time to investigate and prepare a fix before public disclosure.
 
-## Scope and important limitations
+## Security boundary and threat model
 
-FinGuard supports in-memory operation and optional file-backed SQLite persistence for same-host coordination. SQLite does not provide multi-host distributed atomicity. The library does not provide identity verification, payment-provider authorization, or transaction settlement. These limitations are documented and should be considered when assessing an integration.
+FinGuard enforces configured checks when an operation is invoked through a function or tool that has been wrapped by the library. It is an application-level guardrail, **not** a sandbox, reference monitor, or isolation boundary.
+
+In particular:
+
+- A wrapped function does not protect another reference to the original function.
+- The LangChain adapter returns a protected copy of a `StructuredTool`; it intentionally does not mutate or revoke the original tool.
+- Giving an agent both the protected copy and the original tool leaves an unguarded path.
+- A second tool, callback, plugin, direct provider client, or application route that can perform the same financial action may bypass the wrapped path.
+- Code with permission to modify the process, replace the guard, or write directly to its SQLite database is outside the protection boundary.
+- A local SQLite ledger coordinates processes using the same database file on one host; it is not a multi-host distributed authorization service.
+
+### Integration checklist
+
+Before exposing tools to an agent:
+
+1. Build the complete tool collection that the agent will receive.
+2. Replace every financial-action tool with its protected copy.
+3. Do not expose original tool objects, original function references, provider clients, or alternate unguarded routes to the agent.
+4. Review callbacks and error handlers for side effects that can perform financial actions outside the protected call.
+5. Keep provider-side authorization, provider idempotency, transaction limits, and independent reconciliation enabled.
+6. Test both the protected invocation path and the application's actual agent dispatch configuration. A unit test of the wrapper alone does not prove that every production route uses it.
+
+The repository includes a regression test that deliberately invokes the original LangChain tool to demonstrate this limitation. That test is intentional: it documents a bypass that the adapter cannot prevent by itself.
+
+## Operational limitations
+
+FinGuard does not independently verify identity, provider authorization, payment settlement, or whether an external operation succeeded. Exceptions and timeouts can leave reservations uncertain; process crashes can leave them pending. Review provider-side transaction records before reconciling such reservations.
 
 Do not use FinGuard as the sole security control for real-money operations. Retain provider-side controls, independent authorization, reconciliation, and human approval where appropriate.
