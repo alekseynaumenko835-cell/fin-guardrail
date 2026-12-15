@@ -1750,8 +1750,8 @@ def test_sqlite_store_rejects_empty_namespace_before_reserving(tmp_path):
         store.reserve_with_id("", "1", None, "100", 10, "policy-v1")
 
 
-def test_sqlite_opens_database_created_by_published_040(tmp_path):
-    """A 0.4.0-shaped database keeps spend, keys, and audit history in 0.5.0."""
+def test_sqlite_opens_040_schema_compatible_database(tmp_path):
+    """A manually constructed 0.4.0-schema fixture retains state in 0.5.0."""
     import hashlib
     import json
     import sqlite3
@@ -1773,8 +1773,9 @@ def test_sqlite_opens_database_created_by_published_040(tmp_path):
         separators=(",", ":"),
     )
 
-    # Snapshot the 0.4.0 tables, indexes, and lifecycle triggers. No 0.5.0
-    # code creates the database before it is opened below.
+    # Reconstruct the 0.4.0 tables, indexes, and lifecycle triggers from the
+    # published source. This is a schema-compatible fixture, not a database
+    # captured from an actual 0.4.0 installation. No 0.5.0 code initializes it.
     connection = sqlite3.connect(path)
     connection.executescript(
         """
@@ -1876,7 +1877,7 @@ def test_sqlite_opens_database_created_by_published_040(tmp_path):
     connection.commit()
     connection.close()
 
-    # Opening this pre-existing 0.4.0 database with 0.5.0 must retain all state.
+    # Opening this pre-existing 0.4.0-schema fixture with 0.5.0 must retain state.
     guard = FinGuardrail(make_policy(), store=SQLiteStore(path))
     assert guard.daily_spent == Decimal("12.50")
     reservation = guard.list_reservations()[0]
