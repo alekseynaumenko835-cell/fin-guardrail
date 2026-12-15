@@ -1,6 +1,6 @@
+import time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from decimal import Decimal
-import time
 
 import pytest
 
@@ -1373,6 +1373,7 @@ def test_sqlite_store_rejects_unknown_persisted_reservation_status(tmp_path):
     ).fetchone()[0]
     connection.close()
     assert status == "mystery"
+
 
 @pytest.mark.parametrize(
     "table,definition",
