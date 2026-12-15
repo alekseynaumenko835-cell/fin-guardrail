@@ -1,4 +1,5 @@
 import asyncio
+import inspect
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
@@ -165,6 +166,46 @@ def test_async_callable_object_is_supported():
     assert guard.daily_spent == Decimal("12")
     assert guard.list_reservations()[0]["status"] == "committed"
 
+
+
+def test_protected_signature_exposes_keyword_only_idempotency_key():
+    guard = make_guard()
+
+    def pay(recipient, amount, *, memo="default", **provider_options):
+        return recipient, amount, memo
+
+    protected = guard.protect(pay)
+    signature = inspect.signature(protected)
+    key = signature.parameters["idempotency_key"]
+
+    assert key.kind is inspect.Parameter.KEYWORD_ONLY
+    assert key.default is None
+    assert list(signature.parameters).index("idempotency_key") < list(
+        signature.parameters
+    ).index("provider_options")
+    assert "idempotency_key" not in inspect.signature(pay).parameters
+    assert protected(
+        "vendor", "2.50", idempotency_key="signature-key"
+    ) == ("vendor", Decimal("2.50"), "default")
+
+
+@pytest.mark.asyncio
+async def test_async_protected_signature_exposes_keyword_only_idempotency_key():
+    guard = make_guard()
+
+    async def pay(recipient, amount):
+        return recipient, amount
+
+    protected = guard.protect(pay)
+    signature = inspect.signature(protected)
+
+    assert signature.parameters["idempotency_key"].kind is (
+        inspect.Parameter.KEYWORD_ONLY
+    )
+    assert signature.parameters["idempotency_key"].default is None
+    assert await protected(
+        "vendor", "3.50", idempotency_key="async-signature-key"
+    ) == ("vendor", Decimal("3.50"))
 
 
 def test_protect_supports_keyword_arguments():
