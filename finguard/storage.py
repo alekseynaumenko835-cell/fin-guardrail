@@ -67,7 +67,7 @@ class SQLiteStore:
                     created_at REAL NOT NULL,
                     utc_day TEXT NOT NULL,
                     idempotency_key TEXT,
-                    status TEXT NOT NULL DEFAULT 'committed'
+                    status TEXT NOT NULL DEFAULT 'pending'
                 )
                 """
             )
