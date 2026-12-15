@@ -671,6 +671,82 @@ def test_sqlite_idempotency_is_atomic_across_processes(tmp_path):
 
 
 
+
+def test_sqlite_keeps_hold_if_process_crashes_after_external_success(tmp_path):
+    import subprocess
+    import sys
+
+    path = str(tmp_path / "external-success-crash.sqlite3")
+    marker_path = str(tmp_path / "provider-success.txt")
+    script = """
+import os
+import sys
+from decimal import Decimal
+from finguard import AgentSecurityPolicy, FinGuard, SQLiteStore
+
+database_path, marker_path = sys.argv[1], sys.argv[2]
+policy = AgentSecurityPolicy(
+    max_single_tx_usd=Decimal("100"),
+    max_daily_spend_usd=Decimal("50"),
+    max_tx_per_minute=10,
+    approved_recipients=("vendor",),
+)
+guard = FinGuard(
+    policy,
+    store=SQLiteStore(database_path),
+    namespace="crash-after-provider-success",
+)
+
+# Simulate a durable success response from an external provider, then crash
+# at the exact boundary before FinGuard can persist the committed status.
+def crash_before_commit(reservation_id):
+    os._exit(24)
+
+guard._mark_committed = crash_before_commit
+
+@guard.protect
+def pay(recipient, amount):
+    with open(marker_path, "w", encoding="utf-8") as marker:
+        marker.write("provider-confirmed-success")
+        marker.flush()
+        os.fsync(marker.fileno())
+    return "provider-success"
+
+pay("vendor", Decimal("17.25"), idempotency_key="external-payment-1")
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script, path, marker_path],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 24
+    with open(marker_path, encoding="utf-8") as marker:
+        assert marker.read() == "provider-confirmed-success"
+
+    recovered = FinGuard(
+        make_policy(daily="50"),
+        store=SQLiteStore(path),
+        namespace="crash-after-provider-success",
+    )
+    records = recovered.list_reservations(status="pending")
+    assert len(records) == 1
+    assert records[0]["amount"] == Decimal("17.25")
+    assert records[0]["idempotency_key"] == "external-payment-1"
+    assert recovered.daily_spent == Decimal("17.25")
+
+    # A local retry is blocked until an operator reconciles the provider result.
+    @recovered.protect
+    def retry(recipient, amount):
+        return "must-not-run"
+
+    with pytest.raises(SecurityViolation, match="Duplicate"):
+        retry("vendor", Decimal("17.25"), idempotency_key="external-payment-1")
+
+    recovered.reconcile(records[0]["id"], outcome="succeeded")
+    assert recovered.list_reservations(status="committed")[0]["id"] == records[0]["id"]
+    assert recovered.daily_spent == Decimal("17.25")
+
 def test_sqlite_recovers_pending_hold_after_real_process_crash(tmp_path):
     import subprocess
     import sys
