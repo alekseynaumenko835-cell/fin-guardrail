@@ -1452,6 +1452,7 @@ def test_sqlite_status_triggers_reject_null_on_nullable_schema(tmp_path):
     finally:
         connection.close()
 
+
 @pytest.mark.parametrize(
     "table,definition",
     [
