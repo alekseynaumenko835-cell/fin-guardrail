@@ -16,3 +16,4 @@ def test_simulated_payment_demo_runs_without_a_real_provider(capsys):
     assert "Provider calls actually made: 1" in output
     assert "recipient_not_allowed" in output
     assert "duplicate_idempotency_key" in output
+    assert "daily_budget_exceeded" in output
