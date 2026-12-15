@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 from .storage import SecurityViolation, SQLiteStore
 
 _CURRENT_IDEMPOTENCY_KEY: ContextVar[Optional[str]] = ContextVar(
-    "finguard_idempotency_key", default=None
+    "finguardrail_idempotency_key", default=None
 )
 
 
@@ -60,7 +60,7 @@ class MathAuditError(SecurityViolation):
 
 
 class AgentSecurityPolicy(BaseModel):
-    """Immutable limits applied by a FinGuard instance."""
+    """Immutable limits applied by a FinGuardrail instance."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -108,10 +108,10 @@ class AgentSecurityPolicy(BaseModel):
         return self
 
 
-class FinGuard:
+class FinGuardrail:
     """Guard synchronous and asynchronous financial tool functions.
 
-    Without a store, reservation state is local to this FinGuard instance.
+    Without a store, reservation state is local to this FinGuardrail instance.
     Pass SQLiteStore to persist state and coordinate processes on one host.
     """
 
@@ -516,7 +516,7 @@ class FinGuard:
     def protect(self, func: Callable):
         """Protect a function accepting named recipient and amount parameters.
 
-        The optional idempotency_key keyword is consumed by FinGuard and is
+        The optional idempotency_key keyword is consumed by FinGuardrail and is
         deliberately not forwarded to the wrapped function.
         """
         if not callable(func):
@@ -529,7 +529,7 @@ class FinGuard:
             or inspect.isasyncgenfunction(callable_impl)
         ):
             raise TypeError(
-                "Generator functions are not supported by FinGuard.protect"
+                "Generator functions are not supported by FinGuardrail.protect"
             )
         try:
             signature = inspect.signature(func)
@@ -540,7 +540,7 @@ class FinGuard:
         parameters = signature.parameters
         if (
             "idempotency_key" in parameters
-            and not getattr(func, "__finguard_mcp_bridge__", False)
+            and not getattr(func, "__finguardrail_mcp_bridge__", False)
         ):
             raise ValueError(
                 "The function signature already defines reserved field "
@@ -639,7 +639,7 @@ __all__ = [
     "SecurityViolation",
     "MathAuditError",
     "AgentSecurityPolicy",
-    "FinGuard",
+    "FinGuardrail",
     "SQLiteStore",
     "get_current_idempotency_key",
 ]

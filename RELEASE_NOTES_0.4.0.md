@@ -2,7 +2,7 @@
 
 FinGuard 0.4.0 strengthens the deterministic guard layer between financial AI agents and the tools they can invoke. This release adds durable reservation lifecycle management, operator recovery workflows, structured audit events, and optional agent-tool integrations.
 
-> **Release status:** Draft release notes for the merged 0.4.0 candidate. This version has not yet been tagged or published to PyPI.
+> **Release status:** Published to PyPI on 2026-12-15. This document records the historical 0.4.0 release; it is not the 0.5.0 release candidate.
 
 ## Highlights
 
@@ -44,4 +44,8 @@ pip install 'fin-guardrail[langchain]'
 pip install 'fin-guardrail[mcp]'
 ```
 
-The PyPI package name is `fin-guardrail`; import the library as `finguard`.
+For this release, import the library as `finguard`:
+
+```python
+from finguard import FinGuard
+```

@@ -4,13 +4,13 @@ from decimal import Decimal
 
 import pytest
 
-from finguard import (
+from finguardrail import (
     AgentSecurityPolicy,
-    FinGuard,
+    FinGuardrail,
     SecurityViolation,
     get_current_idempotency_key,
 )
-from finguard.integrations.mcp import protect_mcp_tool
+from finguardrail.integrations.mcp import protect_mcp_tool
 
 
 def make_server(name):
@@ -22,7 +22,7 @@ def make_server(name):
 
 
 def make_guard():
-    return FinGuard(
+    return FinGuardrail(
         AgentSecurityPolicy(
             max_single_tx_usd=Decimal("100"),
             max_daily_spend_usd=Decimal("150"),
@@ -35,7 +35,7 @@ def make_guard():
 def test_registered_mcp_dispatch_is_guarded_and_exposes_idempotency_key():
     calls = []
     guard = make_guard()
-    server = make_server("FinGuard test server")
+    server = make_server("FinGuardrail test server")
 
     @protect_mcp_tool(guard, server, name="send_payment")
     def send_payment(recipient: str, amount: int) -> str:
@@ -64,7 +64,7 @@ def test_registered_mcp_dispatch_is_guarded_and_exposes_idempotency_key():
 def test_mcp_dispatch_blocks_unapproved_recipient_before_side_effect():
     calls = []
     guard = make_guard()
-    server = make_server("FinGuard test server")
+    server = make_server("FinGuardrail test server")
 
     @protect_mcp_tool(guard, server, name="send_payment")
     def send_payment(recipient: str, amount: int) -> str:
@@ -86,7 +86,7 @@ def test_mcp_dispatch_blocks_unapproved_recipient_before_side_effect():
 def test_async_mcp_tool_is_guarded_at_server_dispatch():
     calls = []
     guard = make_guard()
-    server = make_server("FinGuard async test server")
+    server = make_server("FinGuardrail async test server")
 
     @protect_mcp_tool(guard, server, name="send_payment")
     async def send_payment(recipient: str, amount: int) -> str:
@@ -104,7 +104,7 @@ def test_async_mcp_tool_is_guarded_at_server_dispatch():
 
 def test_adapter_rejects_missing_guard_fields_and_reserved_key():
     guard = make_guard()
-    server = make_server("FinGuard validation server")
+    server = make_server("FinGuardrail validation server")
 
     with pytest.raises(TypeError, match="recipient and amount"):
         @protect_mcp_tool(guard, server)
@@ -120,8 +120,8 @@ def test_adapter_rejects_missing_guard_fields_and_reserved_key():
 
 
 def test_adapter_rejects_wrong_server_and_guard():
-    server = make_server("FinGuard validation server")
-    with pytest.raises(TypeError, match="FinGuard"):
+    server = make_server("FinGuardrail validation server")
+    with pytest.raises(TypeError, match="FinGuardrail"):
         protect_mcp_tool(object(), server)
 
     with pytest.raises(TypeError, match="MCPServer"):
@@ -146,11 +146,11 @@ def test_stdio_client_round_trip_enforces_policy_and_idempotency(tmp_path):
 from pathlib import Path
 from decimal import Decimal
 from mcp.server import MCPServer
-from finguard import AgentSecurityPolicy, FinGuard
-from finguard.integrations.mcp import protect_mcp_tool
+from finguardrail import AgentSecurityPolicy, FinGuardrail
+from finguardrail.integrations.mcp import protect_mcp_tool
 
-server = MCPServer("FinGuard stdio integration test", log_level="ERROR")
-guard = FinGuard(AgentSecurityPolicy(
+server = MCPServer("FinGuardrail stdio integration test", log_level="ERROR")
+guard = FinGuardrail(AgentSecurityPolicy(
     max_single_tx_usd=Decimal("100"),
     max_daily_spend_usd=Decimal("150"),
     max_tx_per_minute=5,
@@ -237,11 +237,11 @@ import asyncio
 from pathlib import Path
 from decimal import Decimal
 from mcp.server import MCPServer
-from finguard import AgentSecurityPolicy, FinGuard
-from finguard.integrations.mcp import protect_mcp_tool
+from finguardrail import AgentSecurityPolicy, FinGuardrail
+from finguardrail.integrations.mcp import protect_mcp_tool
 
-server = MCPServer("FinGuard HTTP integration test", log_level="ERROR")
-guard = FinGuard(AgentSecurityPolicy(
+server = MCPServer("FinGuardrail HTTP integration test", log_level="ERROR")
+guard = FinGuardrail(AgentSecurityPolicy(
     max_single_tx_usd=Decimal("100"),
     max_daily_spend_usd=Decimal("150"),
     max_tx_per_minute=5,

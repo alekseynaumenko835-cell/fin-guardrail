@@ -4,11 +4,11 @@ import inspect
 from functools import wraps
 from typing import Optional
 
-from .. import FinGuard
+from .. import FinGuardrail
 
 
 def protect_mcp_tool(
-    guard: FinGuard,
+    guard: FinGuardrail,
     server,
     *,
     name=None,
@@ -19,11 +19,11 @@ def protect_mcp_tool(
     meta=None,
     structured_output=None,
 ):
-    """Register a FinGuard-protected function as a tool on an MCPServer.
+    """Register a FinGuardrail-protected function as a tool on an MCPServer.
 
     The returned decorator registers the protected callable with the official
     MCP Python SDK v2 server. The generated MCP input schema includes an
-    optional `idempotency_key`, which FinGuard consumes before invoking the
+    optional `idempotency_key`, which FinGuardrail consumes before invoking the
     original function.
 
     Install with: pip install "fin-guardrail[mcp]"
@@ -31,8 +31,8 @@ def protect_mcp_tool(
     This protects calls routed through this registered MCP tool. It does not
     protect other references to the original function or alternate routes.
     """
-    if not isinstance(guard, FinGuard):
-        raise TypeError("guard must be a FinGuard instance")
+    if not isinstance(guard, FinGuardrail):
+        raise TypeError("guard must be a FinGuardrail instance")
 
     try:
         from mcp.server import MCPServer
@@ -80,7 +80,7 @@ def protect_mcp_tool(
             )
 
         # MCP invokes tools with keyword arguments. Add the key to the public
-        # schema, then let FinGuard consume it before this bridge calls func.
+        # schema, then let FinGuardrail consume it before this bridge calls func.
         key_parameter = inspect.Parameter(
             "idempotency_key",
             kind=inspect.Parameter.KEYWORD_ONLY,
@@ -114,7 +114,7 @@ def protect_mcp_tool(
                 return func(*args, **kwargs)
 
         bridge.__signature__ = mcp_signature
-        bridge.__finguard_mcp_bridge__ = True
+        bridge.__finguardrail_mcp_bridge__ = True
         protected = guard.protect(bridge)
 
         return server.tool(

@@ -1,17 +1,17 @@
-"""Optional LangChain adapters for FinGuard."""
+"""Optional LangChain adapters for FinGuardrail."""
 
 from typing import Optional
 
 from pydantic import BaseModel, create_model
 
-from .. import FinGuard
+from .. import FinGuardrail
 
 
-def protect_langchain_tool(guard: FinGuard, tool):
+def protect_langchain_tool(guard: FinGuardrail, tool):
     """Return a protected copy of a LangChain StructuredTool.
 
     The tool must expose named recipient and amount arguments. The returned
-    tool also accepts an optional idempotency_key, consumed by FinGuard before
+    tool also accepts an optional idempotency_key, consumed by FinGuardrail before
     the original function is called.
 
     Install with: pip install "fin-guardrail[langchain]"
@@ -24,8 +24,8 @@ def protect_langchain_tool(guard: FinGuard, tool):
             "fin-guardrail[langchain]"
         ) from exc
 
-    if not isinstance(guard, FinGuard):
-        raise TypeError("guard must be a FinGuard instance")
+    if not isinstance(guard, FinGuardrail):
+        raise TypeError("guard must be a FinGuardrail instance")
     if not isinstance(tool, StructuredTool):
         raise TypeError(
             "tool must be a langchain_core.tools.StructuredTool; "
@@ -51,7 +51,7 @@ def protect_langchain_tool(guard: FinGuard, tool):
         )
 
     protected_schema = create_model(
-        "%sWithFinGuardIdempotencyKey" % schema.__name__,
+        "%sWithFinGuardrailIdempotencyKey" % schema.__name__,
         __base__=schema,
         idempotency_key=(Optional[str], None),
     )
@@ -82,7 +82,7 @@ def protect_langchain_tool(guard: FinGuard, tool):
 
 
 
-def protect_langchain_tools(guard: FinGuard, tools):
+def protect_langchain_tools(guard: FinGuardrail, tools):
     """Return protected copies of a collection of LangChain StructuredTools.
 
     Pass the returned collection to the agent, not the original collection.
@@ -95,8 +95,8 @@ def protect_langchain_tools(guard: FinGuard, tools):
             "tools must be an iterable of StructuredTool instances"
         ) from exc
 
-    if not isinstance(guard, FinGuard):
-        raise TypeError("guard must be a FinGuard instance")
+    if not isinstance(guard, FinGuardrail):
+        raise TypeError("guard must be a FinGuardrail instance")
 
     names = [getattr(tool, "name", None) for tool in original_tools]
     if any(not isinstance(name, str) or not name for name in names):

@@ -3,8 +3,8 @@ import sqlite3
 
 import pytest
 
-from finguard.cli import main
-from finguard.storage import SecurityViolation, SQLiteStore
+from finguardrail.cli import main
+from finguardrail.storage import SecurityViolation, SQLiteStore
 
 
 def _make_db(path):

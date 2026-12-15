@@ -1,4 +1,4 @@
-"""Durable SQLite-backed reservation storage for FinGuard."""
+"""Durable SQLite-backed reservation storage for FinGuardrail."""
 
 import hashlib
 import json
@@ -84,7 +84,7 @@ class SQLiteStore:
             connection.execute("BEGIN IMMEDIATE")
             # A brand-new empty database may be initialized, and a complete
             # supported legacy schema may be migrated. Never reconstruct
-            # missing FinGuard tables in an existing database: doing so could
+            # missing FinGuardrail tables in an existing database: doing so could
             # silently discard reservations or idempotency history after
             # accidental deletion or an incomplete restore.
             existing_tables = {
@@ -205,7 +205,7 @@ class SQLiteStore:
                 missing_tables = sorted(required_tables - existing_tables)
                 raise ValueError(
                     "Unsupported SQLite schema: existing database is missing "
-                    "required FinGuard tables: %s" % ", ".join(missing_tables)
+                    "required FinGuardrail tables: %s" % ", ".join(missing_tables)
                 )
 
             connection.execute(

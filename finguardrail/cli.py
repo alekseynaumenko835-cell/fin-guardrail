@@ -1,4 +1,4 @@
-"""Command-line tools for inspecting and reconciling a FinGuard SQLite ledger."""
+"""Command-line tools for inspecting and reconciling a FinGuardrail SQLite ledger."""
 
 import argparse
 import json
@@ -28,15 +28,15 @@ def _bounded_limit(value):
 
 def _parser():
     parser = argparse.ArgumentParser(
-        prog="finguard",
-        description="Inspect and safely reconcile a local FinGuard SQLite ledger.",
+        prog="fin-guardrail",
+        description="Inspect and safely reconcile a local FinGuardrail SQLite ledger.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
     for name in ("reservations", "events", "reconcile", "doctor"):
         command = commands.add_parser(name)
         command.add_argument(
-            "--db", required=True, help="Path to the FinGuard SQLite database"
+            "--db", required=True, help="Path to the FinGuardrail SQLite database"
         )
         command.add_argument(
             "--namespace", type=_namespace, default="default"
@@ -250,7 +250,7 @@ def main(argv=None):
         try:
             SQLiteStore(path)
         except (sqlite3.Error, OSError, ValueError) as exc:
-            print("FinGuard database migration failed: %s" % exc, file=sys.stderr)
+            print("FinGuardrail database migration failed: %s" % exc, file=sys.stderr)
             return 1
         diagnostics = _doctor(path)
 
@@ -299,7 +299,7 @@ def main(argv=None):
         print("%s [%s]" % (str(exc), exc.code), file=sys.stderr)
         return 1
     except (sqlite3.Error, OSError, ValueError) as exc:
-        print("FinGuard database operation failed: %s" % exc, file=sys.stderr)
+        print("FinGuardrail database operation failed: %s" % exc, file=sys.stderr)
         return 1
 
     parser.error("unsupported command")

@@ -4,7 +4,12 @@ from decimal import Decimal
 
 import pytest
 
-from finguard import AgentSecurityPolicy, FinGuard, SecurityViolation, SQLiteStore
+from finguardrail import (
+    AgentSecurityPolicy,
+    FinGuardrail,
+    SecurityViolation,
+    SQLiteStore,
+)
 
 
 def make_policy(daily="100", per_minute=100):
@@ -18,7 +23,7 @@ def make_policy(daily="100", per_minute=100):
 
 def _process_reservation(args):
     path, number = args
-    guard = FinGuard(make_policy(daily="50"), store=SQLiteStore(path))
+    guard = FinGuardrail(make_policy(daily="50"), store=SQLiteStore(path))
     
     @guard.protect
     def pay(recipient, amount):
@@ -33,7 +38,7 @@ def _process_reservation(args):
 
 def _process_duplicate_key(args):
     path, _number = args
-    guard = FinGuard(make_policy(daily="100"), store=SQLiteStore(path))
+    guard = FinGuardrail(make_policy(daily="100"), store=SQLiteStore(path))
 
     @guard.protect
     def pay(recipient, amount):
@@ -47,7 +52,7 @@ def _process_duplicate_key(args):
 
 def _process_rate_limited_reservation(args):
     path, number = args
-    guard = FinGuard(
+    guard = FinGuardrail(
         make_policy(daily="1000", per_minute=3),
         store=SQLiteStore(path),
         namespace="rate-limited",
@@ -70,8 +75,8 @@ def _process_open_legacy_store(path):
 
 
 def test_sqlite_state_survives_guard_recreation(tmp_path):
-    path = str(tmp_path / "finguard.sqlite3")
-    first = FinGuard(make_policy(), store=SQLiteStore(path))
+    path = str(tmp_path / "finguardrail.sqlite3")
+    first = FinGuardrail(make_policy(), store=SQLiteStore(path))
     
     @first.protect
     def pay(recipient, amount):
@@ -81,7 +86,7 @@ def test_sqlite_state_survives_guard_recreation(tmp_path):
         "vendor", Decimal("12.50"), idempotency_key="invoice-1"
     ) == Decimal("12.50")
 
-    second = FinGuard(make_policy(), store=SQLiteStore(path))
+    second = FinGuardrail(make_policy(), store=SQLiteStore(path))
     
     @second.protect
     def pay_again(recipient, amount):
@@ -95,7 +100,7 @@ def test_sqlite_state_survives_guard_recreation(tmp_path):
 
 def test_sqlite_daily_budget_is_atomic_across_guard_instances(tmp_path):
     path = str(tmp_path / "shared.sqlite3")
-    guards = [FinGuard(make_policy(daily="50"), store=SQLiteStore(path))
+    guards = [FinGuardrail(make_policy(daily="50"), store=SQLiteStore(path))
               for _ in range(8)]
 
     def attempt(index):
@@ -115,8 +120,8 @@ def test_sqlite_daily_budget_is_atomic_across_guard_instances(tmp_path):
 
 def test_sqlite_daily_spent_refreshes_across_guard_instances(tmp_path):
     path = str(tmp_path / "live-spend.sqlite3")
-    first = FinGuard(make_policy(daily="50"), store=SQLiteStore(path))
-    second = FinGuard(make_policy(daily="50"), store=SQLiteStore(path))
+    first = FinGuardrail(make_policy(daily="50"), store=SQLiteStore(path))
+    second = FinGuardrail(make_policy(daily="50"), store=SQLiteStore(path))
 
     @first.protect
     def pay_first(recipient, amount):
@@ -142,7 +147,7 @@ def test_sqlite_rate_limit_is_atomic_across_processes(tmp_path):
         ))
 
     assert sum(results) == 3
-    guard = FinGuard(
+    guard = FinGuardrail(
         make_policy(daily="1000", per_minute=3),
         store=SQLiteStore(path),
         namespace="rate-limited",
@@ -160,7 +165,7 @@ def test_sqlite_coordinates_separate_processes(tmp_path):
 
 def test_sqlite_keeps_decimal_budget_precision(tmp_path):
     path = str(tmp_path / "decimal.sqlite3")
-    guard = FinGuard(
+    guard = FinGuardrail(
         AgentSecurityPolicy(
             max_single_tx_usd=Decimal("1"),
             max_daily_spend_usd=Decimal("0.3"),
@@ -184,8 +189,8 @@ def test_sqlite_keeps_decimal_budget_precision(tmp_path):
 def test_sqlite_namespaces_have_independent_budgets(tmp_path):
     path = str(tmp_path / "namespaces.sqlite3")
     store = SQLiteStore(path)
-    first = FinGuard(make_policy(daily="10"), store=store, namespace="agent-a")
-    second = FinGuard(make_policy(daily="10"), store=store, namespace="agent-b")
+    first = FinGuardrail(make_policy(daily="10"), store=store, namespace="agent-a")
+    second = FinGuardrail(make_policy(daily="10"), store=store, namespace="agent-b")
 
     @first.protect
     def pay_a(recipient, amount):
@@ -208,8 +213,8 @@ def test_sqlite_namespaces_have_independent_budgets(tmp_path):
 def test_sqlite_idempotency_keys_are_isolated_by_namespace(tmp_path):
     path = str(tmp_path / "namespace-keys.sqlite3")
     store = SQLiteStore(path)
-    first = FinGuard(make_policy(daily="20"), store=store, namespace="agent-a")
-    second = FinGuard(make_policy(daily="20"), store=store, namespace="agent-b")
+    first = FinGuardrail(make_policy(daily="20"), store=store, namespace="agent-a")
+    second = FinGuardrail(make_policy(daily="20"), store=store, namespace="agent-b")
 
     @first.protect
     def pay_a(recipient, amount):
@@ -235,8 +240,8 @@ def test_sqlite_idempotency_keys_are_isolated_by_namespace(tmp_path):
 def test_sqlite_rejects_policy_mismatch_in_shared_namespace(tmp_path):
     path = str(tmp_path / "policy.sqlite3")
     store = SQLiteStore(path)
-    first = FinGuard(make_policy(daily="50"), store=store, namespace="shared")
-    second = FinGuard(make_policy(daily="100"), store=store, namespace="shared")
+    first = FinGuardrail(make_policy(daily="50"), store=store, namespace="shared")
+    second = FinGuardrail(make_policy(daily="100"), store=store, namespace="shared")
 
     @first.protect
     def pay_first(recipient, amount):
@@ -254,7 +259,7 @@ def test_sqlite_rejects_policy_mismatch_in_shared_namespace(tmp_path):
 
 def test_sqlite_tracks_success_and_unknown_outcomes(tmp_path):
     path = str(tmp_path / "lifecycle.sqlite3")
-    guard = FinGuard(make_policy(daily="50"), store=SQLiteStore(path))
+    guard = FinGuardrail(make_policy(daily="50"), store=SQLiteStore(path))
 
     @guard.protect
     def successful(recipient, amount):
@@ -277,7 +282,7 @@ def test_sqlite_tracks_success_and_unknown_outcomes(tmp_path):
 def test_sqlite_reconciliation_persists_and_releases_budget(tmp_path):
     path = str(tmp_path / "reconcile.sqlite3")
     store = SQLiteStore(path)
-    guard = FinGuard(make_policy(daily="20"), store=store, namespace="payments")
+    guard = FinGuardrail(make_policy(daily="20"), store=store, namespace="payments")
 
     @guard.protect
     def pay(recipient, amount):
@@ -290,7 +295,7 @@ def test_sqlite_reconciliation_persists_and_releases_budget(tmp_path):
     guard.reconcile(record["id"], outcome="not_executed")
     assert guard.daily_spent == Decimal("0")
 
-    recreated = FinGuard(make_policy(daily="20"), store=SQLiteStore(path),
+    recreated = FinGuardrail(make_policy(daily="20"), store=SQLiteStore(path),
                          namespace="payments")
     assert recreated.list_reservations()[0]["status"] == "released"
     assert recreated.daily_spent == Decimal("0")
@@ -310,7 +315,7 @@ def test_sqlite_pending_reservation_survives_process_loss(tmp_path):
     )
     assert spent == Decimal("12")
 
-    recreated = FinGuard(make_policy(daily="50"), store=SQLiteStore(path),
+    recreated = FinGuardrail(make_policy(daily="50"), store=SQLiteStore(path),
                          namespace="payments")
     record = recreated.list_reservations(status="pending")[0]
     assert record["id"] == reservation_id
@@ -356,7 +361,7 @@ def test_sqlite_migrates_legacy_reservations_as_committed(tmp_path):
     connection.commit()
     connection.close()
 
-    guard = FinGuard(make_policy(daily="50"), store=SQLiteStore(path),
+    guard = FinGuardrail(make_policy(daily="50"), store=SQLiteStore(path),
                      namespace="legacy")
     record = guard.list_reservations()[0]
     assert record["status"] == "committed"
@@ -370,7 +375,7 @@ def test_prune_history_dry_run_and_delete_preserves_idempotency_tombstone(tmp_pa
 
     path = str(tmp_path / "prune.sqlite3")
     store = SQLiteStore(path)
-    guard = FinGuard(make_policy(daily="50"), store=store, namespace="archive")
+    guard = FinGuardrail(make_policy(daily="50"), store=store, namespace="archive")
 
     @guard.protect
     def pay(recipient, amount):
@@ -406,7 +411,7 @@ def test_prune_history_never_deletes_pending_or_uncertain(tmp_path):
 
     path = str(tmp_path / "active.sqlite3")
     store = SQLiteStore(path)
-    guard = FinGuard(make_policy(daily="50"), store=store, namespace="active")
+    guard = FinGuardrail(make_policy(daily="50"), store=store, namespace="active")
 
     @guard.protect
     def fails(recipient, amount):
@@ -431,12 +436,12 @@ def test_prune_history_never_deletes_pending_or_uncertain(tmp_path):
 
 
 def test_prune_history_requires_sqlite_and_validates_arguments(tmp_path):
-    guard = FinGuard(make_policy(daily="50"))
+    guard = FinGuardrail(make_policy(daily="50"))
 
     with pytest.raises(SecurityViolation, match="SQLiteStore"):
         guard.prune_history()
 
-    persistent = FinGuard(
+    persistent = FinGuardrail(
         make_policy(daily="50"),
         store=SQLiteStore(str(tmp_path / "validation.sqlite3")),
     )
@@ -452,7 +457,7 @@ def test_sqlite_compaction_reclaims_pruned_history_and_keeps_live_state(tmp_path
 
     path = str(tmp_path / "compact.sqlite3")
     store = SQLiteStore(path)
-    guard = FinGuard(make_policy(daily="100"), store=store,
+    guard = FinGuardrail(make_policy(daily="100"), store=store,
                      namespace="maintenance")
 
     @guard.protect
@@ -516,11 +521,11 @@ def test_sqlite_compaction_reclaims_pruned_history_and_keeps_live_state(tmp_path
 
 
 def test_sqlite_compaction_requires_persistent_store_and_validates_flag(tmp_path):
-    guard = FinGuard(make_policy())
+    guard = FinGuardrail(make_policy())
     with pytest.raises(SecurityViolation, match="SQLiteStore"):
         guard.compact_storage()
 
-    persistent = FinGuard(
+    persistent = FinGuardrail(
         make_policy(),
         store=SQLiteStore(str(tmp_path / "compact-validation.sqlite3")),
     )
@@ -531,7 +536,7 @@ def test_sqlite_compaction_requires_persistent_store_and_validates_flag(tmp_path
 def test_sqlite_audit_events_persist_and_filter_by_type_and_outcome(tmp_path):
     path = str(tmp_path / "audit.sqlite3")
     store = SQLiteStore(path)
-    guard = FinGuard(make_policy(daily="50"), store=store, namespace="audit")
+    guard = FinGuardrail(make_policy(daily="50"), store=store, namespace="audit")
 
     @guard.protect
     def pay(recipient, amount):
@@ -541,7 +546,7 @@ def test_sqlite_audit_events_persist_and_filter_by_type_and_outcome(tmp_path):
     with pytest.raises(SecurityViolation):
         pay("not-approved", Decimal("2"))
 
-    recreated = FinGuard(
+    recreated = FinGuardrail(
         make_policy(daily="50"), store=SQLiteStore(path), namespace="audit"
     )
     events = recreated.list_events()
@@ -561,8 +566,8 @@ def test_sqlite_audit_events_persist_and_filter_by_type_and_outcome(tmp_path):
 def test_sqlite_audit_events_are_isolated_by_namespace_and_bounded(tmp_path):
     path = str(tmp_path / "audit-namespaces.sqlite3")
     store = SQLiteStore(path)
-    first = FinGuard(make_policy(), store=store, namespace="first")
-    second = FinGuard(make_policy(), store=store, namespace="second")
+    first = FinGuardrail(make_policy(), store=store, namespace="first")
+    second = FinGuardrail(make_policy(), store=store, namespace="second")
 
     store.record_event("first", "decision.blocked", "blocked", "test_reason")
     store.record_event("first", "decision.blocked", "blocked", "test_reason")
@@ -580,7 +585,7 @@ def test_sqlite_audit_event_pruning_is_explicit_and_validated(tmp_path):
 
     path = str(tmp_path / "audit-prune.sqlite3")
     store = SQLiteStore(path)
-    guard = FinGuard(make_policy(), store=store, namespace="audit-prune")
+    guard = FinGuardrail(make_policy(), store=store, namespace="audit-prune")
     store.record_event("audit-prune", "decision.blocked", "blocked", "old_reason")
     store.record_event("audit-prune", "decision.blocked", "blocked", "keep_reason")
 
@@ -607,7 +612,9 @@ def test_sqlite_audit_event_pruning_is_explicit_and_validated(tmp_path):
 
 def test_sqlite_audit_events_can_filter_by_reason_code(tmp_path):
     path = str(tmp_path / "audit-reason-filter.sqlite3")
-    guard = FinGuard(make_policy(), store=SQLiteStore(path), namespace="reason-filter")
+    guard = FinGuardrail(
+        make_policy(), store=SQLiteStore(path), namespace="reason-filter"
+    )
 
     guard.store.record_event(
         "reason-filter", "decision.blocked", "blocked", "daily_budget_exceeded"
@@ -631,7 +638,7 @@ def test_sqlite_reservation_rolls_back_when_audit_insert_fails(tmp_path):
 
     path = str(tmp_path / "audit-failure.sqlite3")
     store = SQLiteStore(path)
-    guard = FinGuard(make_policy(daily="50"), store=store, namespace="rollback")
+    guard = FinGuardrail(make_policy(daily="50"), store=store, namespace="rollback")
 
     connection = sqlite3.connect(path)
     connection.execute(
@@ -680,7 +687,7 @@ def test_sqlite_idempotency_is_atomic_across_processes(tmp_path):
         ))
 
     assert sum(results) == 1
-    guard = FinGuard(make_policy(daily="100"), store=SQLiteStore(path))
+    guard = FinGuardrail(make_policy(daily="100"), store=SQLiteStore(path))
     records = guard.list_reservations()
     assert len(records) == 1
     assert records[0]["status"] == "committed"
@@ -699,7 +706,7 @@ def test_sqlite_keeps_hold_if_process_crashes_after_external_success(tmp_path):
 import os
 import sys
 from decimal import Decimal
-from finguard import AgentSecurityPolicy, FinGuard, SQLiteStore
+from finguardrail import AgentSecurityPolicy, FinGuardrail, SQLiteStore
 
 database_path, marker_path = sys.argv[1], sys.argv[2]
 policy = AgentSecurityPolicy(
@@ -708,14 +715,14 @@ policy = AgentSecurityPolicy(
     max_tx_per_minute=100,
     approved_recipients=("vendor",),
 )
-guard = FinGuard(
+guard = FinGuardrail(
     policy,
     store=SQLiteStore(database_path),
     namespace="crash-after-provider-success",
 )
 
 # Simulate a durable success response from an external provider, then crash
-# at the exact boundary before FinGuard can persist the committed status.
+# at the exact boundary before FinGuardrail can persist the committed status.
 def crash_before_commit(reservation_id):
     os._exit(24)
 
@@ -741,7 +748,7 @@ pay("vendor", Decimal("17.25"), idempotency_key="external-payment-1")
     with open(marker_path, encoding="utf-8") as marker:
         assert marker.read() == "provider-confirmed-success"
 
-    recovered = FinGuard(
+    recovered = FinGuardrail(
         make_policy(daily="50"),
         store=SQLiteStore(path),
         namespace="crash-after-provider-success",
@@ -770,7 +777,9 @@ def test_sqlite_commit_write_failure_keeps_reservation_and_blocks_retry(tmp_path
 
     path = str(tmp_path / "commit-write-failure.sqlite3")
     store = SQLiteStore(path)
-    guard = FinGuard(make_policy(daily="50"), store=store, namespace="commit-failure")
+    guard = FinGuardrail(
+        make_policy(daily="50"), store=store, namespace="commit-failure"
+    )
     original_set_status = store.set_status
 
     def fail_committed_status(namespace, reservation_id, status):
@@ -822,7 +831,7 @@ def test_sqlite_recovers_pending_hold_after_real_process_crash(tmp_path):
 import os
 import sys
 from decimal import Decimal
-from finguard import SQLiteStore
+from finguardrail import SQLiteStore
 
 store = SQLiteStore(sys.argv[1])
 store.reserve_with_id(
@@ -839,7 +848,7 @@ os._exit(23)
     )
     assert result.returncode == 23
 
-    recovered = FinGuard(
+    recovered = FinGuardrail(
         make_policy(daily="50"),
         store=SQLiteStore(path),
         namespace="crash-recovery",
@@ -942,7 +951,7 @@ def test_sqlite_rejects_partial_schema_without_recreating_missing_tables(tmp_pat
     connection.commit()
     connection.close()
 
-    with pytest.raises(ValueError, match="missing required FinGuard tables"):
+    with pytest.raises(ValueError, match="missing required FinGuardrail tables"):
         SQLiteStore(path)
 
     connection = sqlite3.connect(path)
@@ -1041,7 +1050,7 @@ def test_sqlite_legacy_migration_is_serialized_across_process_startup(tmp_path):
     assert tombstones == 1
 
 def test_sqlite_rejections_expose_stable_security_codes(tmp_path):
-    guard = FinGuard(
+    guard = FinGuardrail(
         make_policy(daily="10"),
         store=SQLiteStore(str(tmp_path / "stable-codes.sqlite3")),
         namespace="stable-codes",
@@ -1063,7 +1072,7 @@ def test_sqlite_rejections_expose_stable_security_codes(tmp_path):
 
 def test_sqlite_namespace_policy_mismatch_has_stable_code(tmp_path):
     path = str(tmp_path / "policy-mismatch-code.sqlite3")
-    first = FinGuard(
+    first = FinGuardrail(
         make_policy(daily="100"),
         store=SQLiteStore(path),
         namespace="shared-policy",
@@ -1075,7 +1084,7 @@ def test_sqlite_namespace_policy_mismatch_has_stable_code(tmp_path):
 
     first_payment("vendor", Decimal("1"))
 
-    second = FinGuard(
+    second = FinGuardrail(
         make_policy(daily="200"),
         store=SQLiteStore(path),
         namespace="shared-policy",
@@ -1093,7 +1102,7 @@ def test_sqlite_namespace_policy_mismatch_has_stable_code(tmp_path):
 def test_sqlite_store_rejects_terminal_state_rewrite_and_preserves_key(tmp_path):
     path = str(tmp_path / "terminal-transition.sqlite3")
     store = SQLiteStore(path)
-    guard = FinGuard(make_policy(daily="50"), store=store, namespace="payments")
+    guard = FinGuardrail(make_policy(daily="50"), store=store, namespace="payments")
 
     @guard.protect
     def pay(recipient, amount):
@@ -1132,7 +1141,7 @@ def test_sqlite_triggers_reject_direct_sql_reservation_state_bypasses(tmp_path):
 
     path = str(tmp_path / "sql-transition-triggers.sqlite3")
     store = SQLiteStore(path)
-    guard = FinGuard(make_policy(daily="50"), store=store, namespace="payments")
+    guard = FinGuardrail(make_policy(daily="50"), store=store, namespace="payments")
 
     @guard.protect
     def pay(recipient, amount):
@@ -1587,7 +1596,7 @@ def test_sqlite_policy_signature_ignores_recipient_order(tmp_path):
         approved_recipients=("vendor_b", "vendor_a"),
     )
 
-    first = FinGuard(first_policy, store=SQLiteStore(path), namespace="shared")
+    first = FinGuardrail(first_policy, store=SQLiteStore(path), namespace="shared")
 
     @first.protect
     def first_payment(recipient, amount):
@@ -1595,7 +1604,7 @@ def test_sqlite_policy_signature_ignores_recipient_order(tmp_path):
 
     first_payment("vendor_a", Decimal("10"))
 
-    second = FinGuard(second_policy, store=SQLiteStore(path), namespace="shared")
+    second = FinGuardrail(second_policy, store=SQLiteStore(path), namespace="shared")
 
     @second.protect
     def second_payment(recipient, amount):
@@ -1616,7 +1625,7 @@ def test_sqlite_policy_signature_migrates_legacy_recipient_order(tmp_path):
         max_tx_per_minute=10,
         approved_recipients=("vendor_b", "vendor_a"),
     )
-    first = FinGuard(policy, store=SQLiteStore(path), namespace="legacy-policy")
+    first = FinGuardrail(policy, store=SQLiteStore(path), namespace="legacy-policy")
 
     @first.protect
     def first_payment(recipient, amount):
@@ -1644,7 +1653,7 @@ def test_sqlite_policy_signature_migrates_legacy_recipient_order(tmp_path):
     connection.commit()
     connection.close()
 
-    upgraded = FinGuard(
+    upgraded = FinGuardrail(
         policy, store=SQLiteStore(path), namespace="legacy-policy"
     )
 
@@ -1672,7 +1681,7 @@ def test_sqlite_reservation_uses_one_timestamp_for_utc_day(
 ):
     from datetime import datetime, timezone
 
-    from finguard import storage as storage_module
+    from finguardrail import storage as storage_module
 
     path = tmp_path / "utc-midnight.sqlite3"
     store = SQLiteStore(path)
@@ -1740,3 +1749,149 @@ def test_sqlite_store_rejects_empty_namespace_before_reserving(tmp_path):
     with pytest.raises(ValueError, match="namespace must be a non-empty string"):
         store.reserve_with_id("", "1", None, "100", 10, "policy-v1")
 
+
+def test_sqlite_opens_040_schema_compatible_database(tmp_path):
+    """A manually constructed 0.4.0-schema fixture retains state in 0.5.0."""
+    import hashlib
+    import json
+    import sqlite3
+    from datetime import datetime, timezone
+
+    path = str(tmp_path / "fin-guardrail-040.sqlite3")
+    created_at = time.time()
+    utc_day = datetime.fromtimestamp(created_at, timezone.utc).date().isoformat()
+    key = "invoice-from-040"
+    key_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()
+    policy_signature = json.dumps(
+        {
+            "max_single_tx_usd": "100",
+            "max_daily_spend_usd": "100",
+            "max_tx_per_minute": 100,
+            "approved_recipients": ["vendor"],
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+    # Reconstruct the 0.4.0 tables, indexes, and lifecycle triggers from the
+    # published source. This is a schema-compatible fixture, not a database
+    # captured from an actual 0.4.0 installation. No 0.5.0 code initializes it.
+    connection = sqlite3.connect(path)
+    connection.executescript(
+        """
+        CREATE TABLE namespace_policies (
+            namespace TEXT PRIMARY KEY,
+            policy_signature TEXT NOT NULL
+        );
+        CREATE TABLE reservations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            namespace TEXT NOT NULL,
+            amount TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            utc_day TEXT NOT NULL,
+            idempotency_key TEXT,
+            status TEXT NOT NULL DEFAULT 'pending'
+        );
+        CREATE TABLE idempotency_keys (
+            namespace TEXT NOT NULL,
+            key_hash TEXT NOT NULL,
+            reservation_id INTEGER NOT NULL,
+            created_at REAL NOT NULL,
+            PRIMARY KEY(namespace, key_hash)
+        );
+        CREATE TABLE audit_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            namespace TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            event_type TEXT NOT NULL,
+            outcome TEXT NOT NULL,
+            reason_code TEXT,
+            reservation_id INTEGER
+        );
+        CREATE INDEX idx_audit_events_namespace_time
+            ON audit_events(namespace, id);
+        CREATE UNIQUE INDEX idx_reservations_namespace_key
+            ON reservations(namespace, idempotency_key)
+            WHERE idempotency_key IS NOT NULL AND status != 'released';
+        CREATE INDEX idx_reservations_namespace_day
+            ON reservations(namespace, utc_day, status);
+        CREATE INDEX idx_reservations_namespace_time
+            ON reservations(namespace, created_at);
+        CREATE INDEX idx_reservations_namespace_status
+            ON reservations(namespace, status, id);
+        CREATE TRIGGER trg_reservations_valid_status_insert
+        BEFORE INSERT ON reservations
+        WHEN NEW.status IS NULL OR NEW.status != 'pending'
+        BEGIN
+            SELECT RAISE(ABORT, 'new reservations must start pending');
+        END;
+        CREATE TRIGGER trg_reservations_valid_status_update
+        BEFORE UPDATE OF status ON reservations
+        WHEN NEW.status IS NULL
+          OR NEW.status NOT IN ('pending', 'committed', 'uncertain', 'released')
+          OR (
+            NEW.status != OLD.status
+            AND NOT (
+                (OLD.status = 'pending'
+                 AND NEW.status IN ('committed', 'uncertain', 'released'))
+                OR
+                (OLD.status = 'uncertain'
+                 AND NEW.status IN ('committed', 'released'))
+            )
+          )
+        BEGIN
+            SELECT RAISE(ABORT, 'invalid reservation status transition');
+        END;
+        """
+    )
+    connection.execute(
+        "INSERT INTO namespace_policies VALUES (?, ?)",
+        ("default", policy_signature),
+    )
+    connection.execute(
+        """
+        INSERT INTO reservations
+            (id, namespace, amount, created_at, utc_day, idempotency_key, status)
+        VALUES (41, 'default', '12.50', ?, ?, ?, 'pending')
+        """,
+        (created_at, utc_day, key),
+    )
+    # The 0.4.0 lifecycle trigger requires creation as pending, then a valid
+    # transition to committed, exactly as the production reservation flow does.
+    connection.execute(
+        "UPDATE reservations SET status = 'committed' WHERE id = 41"
+    )
+    connection.execute(
+        "INSERT INTO idempotency_keys VALUES (?, ?, ?, ?)",
+        ("default", key_hash, 41, created_at),
+    )
+    connection.execute(
+        """
+        INSERT INTO audit_events
+            (id, namespace, created_at, event_type, outcome, reason_code,
+             reservation_id)
+        VALUES (17, 'default', ?, 'reservation.created', 'allowed', NULL, 41)
+        """,
+        (created_at,),
+    )
+    connection.commit()
+    connection.close()
+
+    # Opening this pre-existing 0.4.0-schema fixture with 0.5.0 must retain state.
+    guard = FinGuardrail(make_policy(), store=SQLiteStore(path))
+    assert guard.daily_spent == Decimal("12.50")
+    reservation = guard.list_reservations()[0]
+    assert reservation["id"] == 41
+    assert reservation["amount"] == Decimal("12.50")
+    assert reservation["idempotency_key"] == key
+    assert reservation["status"] == "committed"
+    assert guard.list_events()[0]["id"] == 17
+
+    @guard.protect
+    def pay(recipient, amount):
+        return amount
+
+    with pytest.raises(SecurityViolation, match="Duplicate"):
+        pay("vendor", Decimal("1"), idempotency_key=key)
+    assert pay("vendor", Decimal("2")) == Decimal("2")
+    assert guard.daily_spent == Decimal("14.50")

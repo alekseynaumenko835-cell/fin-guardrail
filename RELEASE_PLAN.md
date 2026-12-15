@@ -1,8 +1,8 @@
-# FinGuard 0.4.0 Release Plan
+# FinGuard 0.4.0 Release Plan (Archived)
 
-Living checklist for the hardening release after 0.3.0.
+Historical checklist for the 0.4.0 hardening release. This file is retained as a record of the 0.4.0 work; the active release plan is [RELEASE_PLAN_0.5.0.md](RELEASE_PLAN_0.5.0.md).
 
-> **Status (2026-12-15): MERGED CANDIDATE VERIFIED; AWAITING RELEASE APPROVAL.** PR #4 is merged. Current `main` is `992304fed4871be3bf53eb4fbf435b3b90178961`; workflow `49477161154` completed successfully with 12/12 jobs. Package metadata is `0.4.0`; the wheel and sdist passed archive inspection and clean installation in CI. No `v0.4.0` tag, GitHub Release, or PyPI publication has been created.
+> **Final status (2026-12-15): RELEASED.** PR #4 was merged, tag `v0.4.0` and the GitHub Release were created, and `fin-guardrail==0.4.0` was published to PyPI through GitHub Actions. The release workflow completed successfully. This archived checklist is not the active 0.5.0 plan.
 
 ## Release dashboard
 
@@ -13,7 +13,7 @@ Living checklist for the hardening release after 0.3.0.
 | Agent integrations | LangChain/MCP adapter boundaries reviewed; pinned compatibility matrix green | Separate approval for release |
 | Audit and operations | CLI, read-only doctor, retention, compaction, backup/restore and reconciliation reviewed | Separate approval for release |
 | CI and packaging | Latest `main` workflow `49477161154` on `992304fed4871be3bf53eb4fbf435b3b90178961` passed 12/12 jobs. Packaging checks inspected the wheel (12 entries) and sdist (30 entries), installed both separately in clean environments, and verified `fin-guardrail 0.4.0` metadata and `finguard` import. | Any further code change requires fresh CI |
-| Versioning and publication | Changelog draft and 0.4.0 candidate metadata/artifacts verified; no tag or PyPI publish. PyPI workflow now requires manual dispatch with an exact tag and checks tag/package-version equality. | Separate explicit approval for GitHub Release/tag and PyPI publication |
+| Versioning and publication | Historical 0.4.0 publication completed on 2026-12-15; see the release-status banner above. The entries below retain the original pre-release checklist as an audit trail. | Archived; see the 0.5.0 release plan for current work |
 
 ## 1. Completed on the release-candidate branch
 
@@ -121,7 +121,7 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 
 0.4.0 is release-ready only when every P0 item is complete, final-candidate CI is green, package artifacts install cleanly, limitations are documented, and the maintainer explicitly approves merge and publication.
 
-**Current decision: MERGED CANDIDATE VERIFIED — NOT RELEASED.** PR #4 is merged and post-merge CI is green. The PyPI workflow no longer publishes automatically when a GitHub Release is published; it requires a manual workflow dispatch with an exact tag and rejects tag/package-version mismatches. Remaining gates: separate explicit approval for the `v0.4.0` tag/GitHub Release, separate explicit approval to run the PyPI workflow, then clean-install verification of the published package.
+**Historical decision at the time of this entry: MERGED CANDIDATE VERIFIED — NOT RELEASED.** This was later superseded: tag `v0.4.0`, the GitHub Release, and PyPI publication were completed on 2026-12-15. The final release status is recorded at the top of this archived document.
 
 - [x] Candidate head `fa4c5638717a1064ac07b49404542f1a4c8fe4e6` passed workflow `49473655819` (CI #271); **12/12 jobs successful**. Coverage reports **189 passed, 92% total coverage** (846 statements, 65 missed). Python 3.9–3.13, lint, clean wheel build/install, and the pinned LangChain Core 0.3.0/1.9.5 × Python 3.11/3.13 compatibility matrix with MCP SDK 2.3.0 passed. This candidate includes the reconciliation-audit fault-injection regression test, proving a failed release audit cannot free the budget hold or idempotency key.
 

@@ -1,10 +1,21 @@
 # Changelog
 
-All notable changes to FinGuard are documented here.
+All notable changes are documented here.
 
-## [Unreleased] — planned 0.4.0
+## [Unreleased] — planned 0.5.0
 
-This section describes the merged 0.4.0 release candidate. It is not a published release.
+### Changed
+
+- Rebrand the product from FinGuard to FinGuardrail.
+- Rename the Python import package from `finguard` to `finguardrail`.
+- Rename the public guard class from `FinGuard` to `FinGuardrail`.
+- Rename the console command from `finguard` to `fin-guardrail`.
+- Keep the PyPI distribution name `fin-guardrail` and the SQLite schema unchanged.
+- This is an intentional breaking API rename; no legacy import or CLI aliases are planned.
+
+## [0.4.0] — 2026-12-15
+
+FinGuard 0.4.0 added durable reservations, operator recovery, structured audit events, and optional agent-tool integrations.
 
 ### Added
 
@@ -43,4 +54,5 @@ This section describes the merged 0.4.0 release candidate. It is not a published
 - LangChain integration is optional and supports `langchain-core>=0.3.0,<2.0.0`; CI explicitly checks the 0.3.0 and 1.9.5 lines on Python 3.11 and 3.13.
 - Existing SQLite reservations are migrated as committed to preserve previously accounted spend.
 
-[Unreleased]: https://github.com/alekseynaumenko835-cell/fin-guardrail/compare/0.3.0...HEAD
+[Unreleased]: https://github.com/alekseynaumenko835-cell/fin-guardrail/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/alekseynaumenko835-cell/fin-guardrail/releases/tag/v0.4.0
