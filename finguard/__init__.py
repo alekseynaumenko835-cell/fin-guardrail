@@ -352,6 +352,16 @@ class FinGuard:
             self.namespace, older_than_days=older_than_days, dry_run=dry_run
         )
 
+    def prune_events(self, older_than_days=365, dry_run=True):
+        """Prune old audit events from SQLite; preview is the default."""
+        if self.store is None:
+            raise SecurityViolation(
+                "Audit event pruning requires a persistent SQLiteStore"
+            )
+        return self.store.prune_events(
+            self.namespace, older_than_days=older_than_days, dry_run=dry_run
+        )
+
     def compact_storage(self, dry_run=True):
         """Inspect or reclaim unused SQLite file space.
 
