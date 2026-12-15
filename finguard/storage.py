@@ -123,6 +123,37 @@ class SQLiteStore:
                 )
                 """
             )
+            # Reject unknown or partially initialized schemas before running
+            # migrations or accepting reservations. The only supported legacy
+            # omission is reservations.status, which is added below.
+            required_columns = {
+                "namespace_policies": {"namespace", "policy_signature"},
+                "reservations": {
+                    "id", "namespace", "amount", "created_at", "utc_day",
+                    "idempotency_key",
+                },
+                "idempotency_keys": {
+                    "namespace", "key_hash", "reservation_id", "created_at",
+                },
+                "audit_events": {
+                    "id", "namespace", "created_at", "event_type", "outcome",
+                    "reason_code", "reservation_id",
+                },
+            }
+            for table, required in required_columns.items():
+                actual = {
+                    row[1]
+                    for row in connection.execute(
+                        "PRAGMA table_info(%s)" % table
+                    ).fetchall()
+                }
+                missing = sorted(required - actual)
+                if missing:
+                    raise ValueError(
+                        "Unsupported SQLite schema: table %s is missing required "
+                        "columns: %s" % (table, ", ".join(missing))
+                    )
+
             connection.execute(
                 """
                 CREATE INDEX IF NOT EXISTS idx_audit_events_namespace_time
