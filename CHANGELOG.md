@@ -4,7 +4,7 @@ All notable changes to FinGuard are documented here.
 
 ## [Unreleased] — planned 0.4.0
 
-This section describes changes on the 0.4.0 release-candidate branch. It is not a published release.
+This section describes the merged 0.4.0 release candidate. It is not a published release.
 
 ### Added
 
@@ -43,4 +43,4 @@ This section describes changes on the 0.4.0 release-candidate branch. It is not 
 - LangChain integration is optional and supports `langchain-core>=0.3.0,<2.0.0`; CI explicitly checks the 0.3.0 and 1.9.5 lines on Python 3.11 and 3.13.
 - Existing SQLite reservations are migrated as committed to preserve previously accounted spend.
 
-[Unreleased]: https://github.com/alekseynaumenko835-cell/fin-guardrail/compare/main...hardening/0.4.0-core-audit
+[Unreleased]: https://github.com/alekseynaumenko835-cell/fin-guardrail/compare/0.3.0...HEAD
