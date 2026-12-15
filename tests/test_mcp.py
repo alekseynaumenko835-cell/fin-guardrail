@@ -59,7 +59,7 @@ def test_registered_mcp_dispatch_is_guarded_and_exposes_idempotency_key():
 def test_mcp_dispatch_blocks_unapproved_recipient_before_side_effect():
     calls = []
     guard = make_guard()
-    server = MCPServer("FinGuard test server")
+    server = make_server("FinGuard test server")
 
     @protect_mcp_tool(guard, server, name="send_payment")
     def send_payment(recipient: str, amount: int) -> str:
@@ -115,8 +115,9 @@ def test_adapter_rejects_missing_guard_fields_and_reserved_key():
 
 
 def test_adapter_rejects_wrong_server_and_guard():
+    server = make_server("FinGuard validation server")
     with pytest.raises(TypeError, match="FinGuard"):
-        protect_mcp_tool(object(), object())
+        protect_mcp_tool(object(), server)
 
     with pytest.raises(TypeError, match="MCPServer"):
         protect_mcp_tool(make_guard(), object())
