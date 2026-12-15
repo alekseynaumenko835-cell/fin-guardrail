@@ -156,5 +156,5 @@ No automatic import alias is included. Historical 0.4.0 release notes may mentio
 - [x] Regression test opens a 0.4.0-schema SQLite database and verifies spend, reservation, audit, and idempotency state.
 - [x] Core, idempotency, audit, reservation, CLI, LangChain, and MCP regression suites pass.
 - [x] Stable exception codes remain covered by regression tests.
-- [x] Python 3.9–3.13 CI matrix passes on candidate commit `6ffdb702edb436a0effd65bb48162a485de1a6ff`.
+- [x] Python 3.9–3.13 CI matrix passes on candidate commit `c2ec32984e80d7a158902d507f3d03806c8f26e3`.
 - [x] Wheel and sdist both install cleanly in isolated environments.
