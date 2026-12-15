@@ -257,6 +257,11 @@ def test_adapter_rejects_tool_without_callable_implementation():
         protect_langchain_tool(make_guard(), tool_without_callable)
 
 
+def test_batch_adapter_validates_guard_even_for_empty_tool_list():
+    with pytest.raises(TypeError, match="guard must be a FinGuard"):
+        protect_langchain_tools(object(), [])
+
+
 def test_batch_adapter_rejects_invalid_iterables_and_empty_names():
     def pay(recipient: str, amount: Decimal) -> str:
         return "submitted"
