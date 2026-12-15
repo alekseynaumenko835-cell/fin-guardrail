@@ -175,7 +175,7 @@ if __name__ == "__main__":
             payment_tool = next(
                 tool for tool in tools.tools if tool.name == "send_payment"
             )
-            assert "idempotency_key" in payment_tool.inputSchema["properties"]
+            assert "idempotency_key" in payment_tool.input_schema["properties"]
 
             approved = await client.call_tool(
                 "send_payment",
@@ -289,7 +289,7 @@ if __name__ == "__main__":
                     tool for tool in tools.tools
                     if tool.name == "send_payment"
                 )
-                assert "idempotency_key" in payment_tool.inputSchema["properties"]
+                assert "idempotency_key" in payment_tool.input_schema["properties"]
 
                 approved = await client.call_tool(
                     "send_payment",
