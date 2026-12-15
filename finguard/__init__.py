@@ -14,7 +14,6 @@ from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from .storage import SecurityViolation, SQLiteStore
 
-
 _CURRENT_IDEMPOTENCY_KEY: ContextVar[Optional[str]] = ContextVar(
     "finguard_idempotency_key", default=None
 )
