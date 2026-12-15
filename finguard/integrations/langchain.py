@@ -61,9 +61,12 @@ def protect_langchain_tool(guard: FinGuard, tool):
     if original_func is None and original_coroutine is None:
         raise TypeError("tool must define a synchronous func or async coroutine")
 
-    protected_func = guard.protect(original_func) if original_func else None
+    protected_func = (
+        guard.protect(original_func) if original_func is not None else None
+    )
     protected_coroutine = (
-        guard.protect(original_coroutine) if original_coroutine else None
+        guard.protect(original_coroutine)
+        if original_coroutine is not None else None
     )
 
     # Copy the existing tool rather than reconstructing it. This preserves
@@ -90,6 +93,9 @@ def protect_langchain_tools(guard: FinGuard, tools):
         raise TypeError(
             "tools must be an iterable of StructuredTool instances"
         ) from exc
+
+    if not isinstance(guard, FinGuard):
+        raise TypeError("guard must be a FinGuard instance")
 
     names = [getattr(tool, "name", None) for tool in original_tools]
     if any(not isinstance(name, str) or not name for name in names):
