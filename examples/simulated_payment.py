@@ -1,4 +1,4 @@
-"""Run a local FinGuard demo without connecting to a payment provider.
+"""Run a local FinGuardrail demo without connecting to a payment provider.
 
 Usage:
     python examples/simulated_payment.py
@@ -8,9 +8,9 @@ from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from finguard import (
+from finguardrail import (
     AgentSecurityPolicy,
-    FinGuard,
+    FinGuardrail,
     SecurityViolation,
     SQLiteStore,
     get_current_idempotency_key,
@@ -39,7 +39,7 @@ def main():
     # Use a temporary file-backed database so the demo is repeatable.
     with TemporaryDirectory(prefix="fin-guardrail-demo-") as directory:
         store = SQLiteStore(Path(directory) / "demo.sqlite3")
-        guard = FinGuard(policy, store=store, namespace="demo-agent")
+        guard = FinGuardrail(policy, store=store, namespace="demo-agent")
         send_payment = guard.protect(simulated_provider_payment)
 
         print("1) Approved payment")
