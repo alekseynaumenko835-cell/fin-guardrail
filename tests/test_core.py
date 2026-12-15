@@ -1209,3 +1209,88 @@ def test_sqlite_uncertain_audit_failure_keeps_pending_hold_and_key(tmp_path):
     resolved = guard.reconcile(record["id"], outcome="succeeded")
     assert resolved["status"] == "committed"
     assert guard.daily_spent == Decimal("20")
+
+
+
+def test_sqlite_reconciliation_audit_failure_preserves_pending_hold_and_key(
+    tmp_path,
+):
+    """A failed release audit must not free a key or budget hold."""
+    import sqlite3
+
+    database = tmp_path / "reconcile-audit-failure.sqlite3"
+    policy = AgentSecurityPolicy(
+        max_single_tx_usd=Decimal("100"),
+        max_daily_spend_usd=Decimal("150"),
+        max_tx_per_minute=100,
+        approved_recipients=("vendor",),
+    )
+    store = SQLiteStore(database)
+    guard = FinGuard(policy, store=store, namespace="reconcile-audit-failure")
+
+    connection = sqlite3.connect(database)
+    connection.execute(
+        """
+        CREATE TRIGGER fail_status_audit
+        BEFORE INSERT ON audit_events
+        WHEN NEW.event_type = 'reservation.status_changed'
+        BEGIN
+            SELECT RAISE(ABORT, 'simulated audit write failure');
+        END
+        """
+    )
+    connection.commit()
+    connection.close()
+
+    provider_calls = []
+
+    @guard.protect
+    def charge(recipient, amount):
+        provider_calls.append(get_current_idempotency_key())
+        raise TimeoutError("provider outcome unknown")
+
+    with pytest.raises(TimeoutError, match="provider outcome unknown"):
+        charge(
+            "vendor", Decimal("20"), idempotency_key="reconcile-audit-key"
+        )
+
+    record = guard.list_reservations()[0]
+    assert record["status"] == "pending"
+    assert guard.daily_spent == Decimal("20")
+    assert provider_calls == ["reconcile-audit-key"]
+
+    # A verified non-execution decision must not release the reservation
+    # unless its state transition and audit event commit atomically.
+    with pytest.raises(sqlite3.IntegrityError, match="simulated audit write failure"):
+        guard.reconcile(record["id"], outcome="not_executed")
+
+    unchanged = guard.list_reservations()[0]
+    assert unchanged["status"] == "pending"
+    assert unchanged["idempotency_key"] == "reconcile-audit-key"
+    assert guard.daily_spent == Decimal("20")
+
+    @guard.protect
+    def blind_retry(recipient, amount):
+        provider_calls.append(get_current_idempotency_key())
+        return "must not execute"
+
+    with pytest.raises(SecurityViolation) as blocked:
+        blind_retry(
+            "vendor", Decimal("20"), idempotency_key="reconcile-audit-key"
+        )
+    assert blocked.value.code == "duplicate_idempotency_key"
+    assert provider_calls == ["reconcile-audit-key"]
+
+    connection = sqlite3.connect(database)
+    connection.execute("DROP TRIGGER fail_status_audit")
+    connection.commit()
+    connection.close()
+
+    released = guard.reconcile(record["id"], outcome="not_executed")
+    assert released["status"] == "released"
+    assert guard.daily_spent == Decimal("0")
+
+    assert blind_retry(
+        "vendor", Decimal("20"), idempotency_key="reconcile-audit-key"
+    ) == "must not execute"
+    assert provider_calls == ["reconcile-audit-key", "reconcile-audit-key"]
