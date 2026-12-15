@@ -34,6 +34,20 @@ class SQLiteStore:
         "released": ("pending", "uncertain"),
     }
 
+    REQUIRED_TRIGGER_FRAGMENTS = {
+        "trg_reservations_valid_status_insert": (
+            "WHEN NEW.status != 'pending'",
+            "RAISE(ABORT, 'new reservations must start pending')",
+        ),
+        "trg_reservations_valid_status_update": (
+            "OLD.status = 'pending'",
+            "NEW.status IN ('committed', 'uncertain', 'released')",
+            "OLD.status = 'uncertain'",
+            "NEW.status IN ('committed', 'released')",
+            "RAISE(ABORT, 'invalid reservation status transition')",
+        ),
+    }
+
     def __init__(self, path, timeout=10.0):
         if not isinstance(path, (str, os.PathLike)) or not str(path).strip():
             raise ValueError("path must be a non-empty filesystem path")
