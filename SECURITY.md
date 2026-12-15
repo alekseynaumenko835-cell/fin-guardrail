@@ -21,6 +21,6 @@ Please allow maintainers reasonable time to investigate and prepare a fix before
 
 ## Scope and important limitations
 
-FinGuard 0.2.0 keeps budget, velocity, and idempotency state in process memory. It does not provide distributed atomicity, durable audit storage, identity verification, payment-provider authorization, or transaction settlement. These limitations are documented and should be considered when assessing an integration.
+FinGuard supports in-memory operation and optional file-backed SQLite persistence for same-host coordination. SQLite does not provide multi-host distributed atomicity. The library does not provide identity verification, payment-provider authorization, or transaction settlement. These limitations are documented and should be considered when assessing an integration.
 
 Do not use FinGuard as the sole security control for real-money operations. Retain provider-side controls, independent authorization, reconciliation, and human approval where appropriate.
