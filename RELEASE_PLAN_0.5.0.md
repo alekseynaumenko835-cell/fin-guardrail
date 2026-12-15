@@ -54,7 +54,7 @@ The published 0.4.0 distribution remains immutable. No tag, GitHub Release, merg
 - [x] Wheel and sdist build/install passed on that commit.
 - [x] Verify explicit archive assertions excluding the legacy package and CLI; the updated workflow passed on commit `c718d8a8863b04ae258fa5897cc4fd1cf6784f7b`.
 - [x] Full CI passed on candidate commit `6ffdb702edb436a0effd65bb48162a485de1a6ff` (12/12 jobs).
-- [x] Add a regression test that opens a database built with the published 0.4.0 schema and verifies preserved spend, reservation, audit history, and idempotency behavior in 0.5.0; the test passed in full CI.
+- [x] Add a regression test using a manually reconstructed 0.4.0-schema-compatible SQLite fixture; verify preserved spend, reservation, audit history, and idempotency behavior in 0.5.0. This does not yet test a database captured from an actual 0.4.0 installation.
 
 ## Phase 5 — Release candidate and publication gates
 
@@ -69,8 +69,8 @@ The published 0.4.0 distribution remains immutable. No tag, GitHub Release, merg
 
 ## Audited compatibility facts
 
-The normalized source comparison of 0.4.0 `finguard/storage.py` against 0.5.0 `finguardrail/storage.py`, after reversing only the package/class-name substitutions, produced no line differences. The same comparison for the core `__init__.py` produced no line differences. This supports that the core implementation and SQLite schema were not otherwise changed, but does not replace a fixture-based upgrade test against a real 0.4.0 database.
+The normalized source comparison of 0.4.0 `finguard/storage.py` against 0.5.0 `finguardrail/storage.py`, after reversing only the package/class-name substitutions, produced no line differences. The same comparison for the core `__init__.py` produced no line differences. This supports that the core implementation and SQLite schema were not otherwise changed, but does not replace an upgrade test against a database file captured from an actual 0.4.0 installation.
 
 ## Release decision rule
 
-0.5.0 is ready only when canonical naming is verified, all historical references are intentional, a real 0.4.0 SQLite fixture is tested, the archive excludes legacy package/CLI names, and fresh CI is green on the final candidate. No merge, tag, GitHub Release, or PyPI upload without separate explicit approval.
+0.5.0 is ready only when canonical naming is verified, all historical references are intentional, a database captured from an actual 0.4.0 installation is tested (or the remaining fixture limitation is explicitly accepted), the archive excludes legacy package/CLI names, and fresh CI is green on the final candidate. No merge, tag, GitHub Release, or PyPI upload without separate explicit approval.
