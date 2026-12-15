@@ -12,7 +12,7 @@ Living checklist for the hardening release after 0.3.0.
 | SQLite persistence and recovery | Implemented; crash/provider recovery tests exist | Finish full provider-path audit |
 | Agent integrations | LangChain and MCP adapters implemented and tested | Final compatibility and boundary sign-off |
 | Audit and operations | Events, CLI, doctor, retention and compaction implemented | Final operator-workflow and backup review |
-| CI and packaging | Latest workflow `49473655819` (CI #271) passed 12/12 on PR head `fa4c5638717a1064ac07b49404542f1a4c8fe4e6`; coverage: 189 passed, 92% (846 statements, 65 missed); Python 3.9–3.13, pinned LangChain/MCP compatibility matrix, lint and clean wheel build/install passed. | Re-run CI after any further candidate changes; final-candidate verification remains open |
+| CI and packaging | Latest workflow `49473844248` (CI #272) passed 12/12 on PR head `430da98ca1427cac54ed20a4a088b761b63861bd`; coverage: 189 passed, 92% (846 statements, 65 missed); Python 3.9–3.13, pinned LangChain/MCP compatibility matrix, lint and clean wheel build/install passed. | Re-run CI after any further candidate changes; final-candidate verification remains open |
 | Versioning and publication | Draft changelog added; package remains 0.3.0 | Final approval, version bump, artifact verification, tag and publish |
 
 ## 1. Completed on the release-candidate branch
@@ -118,3 +118,5 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 **Current decision: NOT READY.** The branch contains substantial implementation and passing CI, but provider-recovery audit, final compatibility sign-off, and final-candidate verification remain open.
 
 - [x] Candidate head `fa4c5638717a1064ac07b49404542f1a4c8fe4e6` passed workflow `49473655819` (CI #271); **12/12 jobs successful**. Coverage reports **189 passed, 92% total coverage** (846 statements, 65 missed). Python 3.9–3.13, lint, clean wheel build/install, and the pinned LangChain Core 0.3.0/1.9.5 × Python 3.11/3.13 compatibility matrix with MCP SDK 2.3.0 passed. This candidate includes the reconciliation-audit fault-injection regression test, proving a failed release audit cannot free the budget hold or idempotency key.
+
+- [x] Documentation head `430da98ca1427cac54ed20a4a088b761b63861bd` passed workflow `49473844248` (CI #272); **12/12 jobs successful**. Coverage confirms **189 passed, 92% total coverage** (846 statements, 65 missed). Python 3.9–3.13, lint, clean wheel build/install, and the pinned LangChain/MCP compatibility matrix passed.
