@@ -40,7 +40,7 @@ This section describes changes on the 0.4.0 release-candidate branch. It is not 
 
 - The base package supports Python 3.9 and newer.
 - The MCP integration requires Python 3.11 or newer and the official MCP SDK v2.
-- LangChain integration is optional and requires `langchain-core>=0.3.0,<1.0.0`.
+- LangChain integration is optional and supports `langchain-core>=0.3.0,<2.0.0`; Python-version constraints select the newest compatible SDK release.
 - Existing SQLite reservations are migrated as committed to preserve previously accounted spend.
 
 [Unreleased]: https://github.com/alekseynaumenko835-cell/fin-guardrail/compare/main...hardening/0.4.0-core-audit
