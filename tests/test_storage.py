@@ -1749,3 +1749,120 @@ def test_sqlite_store_rejects_empty_namespace_before_reserving(tmp_path):
     with pytest.raises(ValueError, match="namespace must be a non-empty string"):
         store.reserve_with_id("", "1", None, "100", 10, "policy-v1")
 
+
+def test_sqlite_opens_database_created_by_published_040(tmp_path):
+    """A 0.4.0-shaped database keeps spend, keys, and audit history in 0.5.0."""
+    import hashlib
+    import json
+    import sqlite3
+    from datetime import datetime, timezone
+
+    path = str(tmp_path / "fin-guardrail-040.sqlite3")
+    created_at = time.time()
+    utc_day = datetime.fromtimestamp(created_at, timezone.utc).date().isoformat()
+    key = "invoice-from-040"
+    key_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()
+    policy_signature = json.dumps(
+        {
+            "max_single_tx_usd": "100",
+            "max_daily_spend_usd": "100",
+            "max_tx_per_minute": 100,
+            "approved_recipients": ["vendor"],
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+    # Snapshot the complete 0.4.0 schema, including the indexes and tables
+    # introduced before this package/class rename. No 0.5.0 code creates it.
+    connection = sqlite3.connect(path)
+    connection.executescript(
+        """
+        CREATE TABLE namespace_policies (
+            namespace TEXT PRIMARY KEY,
+            policy_signature TEXT NOT NULL
+        );
+        CREATE TABLE reservations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            namespace TEXT NOT NULL,
+            amount TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            utc_day TEXT NOT NULL,
+            idempotency_key TEXT,
+            status TEXT NOT NULL DEFAULT 'pending'
+        );
+        CREATE TABLE idempotency_keys (
+            namespace TEXT NOT NULL,
+            key_hash TEXT NOT NULL,
+            reservation_id INTEGER NOT NULL,
+            created_at REAL NOT NULL,
+            PRIMARY KEY(namespace, key_hash)
+        );
+        CREATE TABLE audit_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            namespace TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            event_type TEXT NOT NULL,
+            outcome TEXT NOT NULL,
+            reason_code TEXT,
+            reservation_id INTEGER
+        );
+        CREATE INDEX idx_audit_events_namespace_time
+            ON audit_events(namespace, id);
+        CREATE UNIQUE INDEX idx_reservations_namespace_key
+            ON reservations(namespace, idempotency_key)
+            WHERE idempotency_key IS NOT NULL AND status != 'released';
+        CREATE INDEX idx_reservations_namespace_day
+            ON reservations(namespace, utc_day, status);
+        CREATE INDEX idx_reservations_namespace_time
+            ON reservations(namespace, created_at);
+        CREATE INDEX idx_reservations_namespace_status
+            ON reservations(namespace, status, id);
+        """
+    )
+    connection.execute(
+        "INSERT INTO namespace_policies VALUES (?, ?)",
+        ("default", policy_signature),
+    )
+    connection.execute(
+        """
+        INSERT INTO reservations
+            (id, namespace, amount, created_at, utc_day, idempotency_key, status)
+        VALUES (41, 'default', '12.50', ?, ?, ?, 'committed')
+        """,
+        (created_at, utc_day, key),
+    )
+    connection.execute(
+        "INSERT INTO idempotency_keys VALUES (?, ?, ?, ?)",
+        ("default", key_hash, 41, created_at),
+    )
+    connection.execute(
+        """
+        INSERT INTO audit_events
+            (id, namespace, created_at, event_type, outcome, reason_code,
+             reservation_id)
+        VALUES (17, 'default', ?, 'reservation.created', 'allowed', NULL, 41)
+        """,
+        (created_at,),
+    )
+    connection.commit()
+    connection.close()
+
+    # Opening this pre-existing 0.4.0 database with 0.5.0 must retain all state.
+    guard = FinGuardrail(make_policy(), store=SQLiteStore(path))
+    assert guard.daily_spent == Decimal("12.50")
+    reservation = guard.list_reservations()[0]
+    assert reservation["id"] == 41
+    assert reservation["amount"] == Decimal("12.50")
+    assert reservation["idempotency_key"] == key
+    assert reservation["status"] == "committed"
+    assert guard.list_events()[0]["id"] == 17
+
+    @guard.protect
+    def pay(recipient, amount):
+        return amount
+
+    with pytest.raises(SecurityViolation, match="Duplicate"):
+        pay("vendor", Decimal("1"), idempotency_key=key)
+    assert pay("vendor", Decimal("2")) == Decimal("2")
+    assert guard.daily_spent == Decimal("14.50")
