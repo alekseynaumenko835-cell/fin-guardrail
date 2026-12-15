@@ -179,3 +179,31 @@ def test_cli_migrates_a_known_legacy_database_before_listing(tmp_path, capsys):
         migrated.reserve_with_id(
             "payments", "1", "legacy-key", "100", 10, "legacy-policy"
         )
+
+
+def test_cli_doctor_detects_missing_or_replaced_lifecycle_triggers(
+    tmp_path, capsys
+):
+    path = tmp_path / "ledger.sqlite3"
+    _make_db(path)
+    connection = sqlite3.connect(path)
+    connection.execute("DROP TRIGGER trg_reservations_valid_status_update")
+    connection.execute(
+        """
+        CREATE TRIGGER trg_reservations_valid_status_update
+        BEFORE UPDATE OF status ON reservations
+        BEGIN
+            SELECT 1;
+        END
+        """
+    )
+    connection.commit()
+    connection.close()
+
+    assert main(["doctor", "--db", str(path)]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["ok"] is False
+    assert result["required_triggers_valid"] is False
+    assert result["invalid_triggers"] == [
+        "trg_reservations_valid_status_update"
+    ]
