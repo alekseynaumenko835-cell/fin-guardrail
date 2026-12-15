@@ -270,52 +270,52 @@ if __name__ == "__main__":
     async def exercise_http():
         try:
             deadline = asyncio.get_running_loop().time() + 15
-            last_error = None
             while asyncio.get_running_loop().time() < deadline:
                 if process.poll() is not None:
                     raise RuntimeError("MCP HTTP server exited during startup")
                 try:
-                    async with Client(url) as client:
-                        tools = await client.list_tools()
-                        payment_tool = next(
-                            tool for tool in tools.tools
-                            if tool.name == "send_payment"
-                        )
-                        assert "idempotency_key" in payment_tool.inputSchema["properties"]
-
-                        approved = await client.call_tool(
-                            "send_payment",
-                            {
-                                "recipient": "approved_vendor",
-                                "amount": 25,
-                                "idempotency_key": "http-invoice-001",
-                            },
-                        )
-                        assert not approved.isError
-
-                        duplicate = await client.call_tool(
-                            "send_payment",
-                            {
-                                "recipient": "approved_vendor",
-                                "amount": 25,
-                                "idempotency_key": "http-invoice-001",
-                            },
-                        )
-                        assert duplicate.isError
-
-                        blocked = await client.call_tool(
-                            "send_payment",
-                            {"recipient": "unlisted_vendor", "amount": 10},
-                        )
-                        assert blocked.isError
-                    break
-                except (OSError, Exception) as exc:
-                    last_error = exc
+                    with socket.create_connection(
+                        ("127.0.0.1", port), timeout=0.2
+                    ):
+                        break
+                except OSError:
                     await asyncio.sleep(0.1)
             else:
-                raise AssertionError(
-                    f"MCP HTTP server did not become ready: {last_error!r}"
+                raise AssertionError("MCP HTTP server did not become ready")
+
+            async with Client(url) as client:
+                tools = await client.list_tools()
+                payment_tool = next(
+                    tool for tool in tools.tools
+                    if tool.name == "send_payment"
                 )
+                assert "idempotency_key" in payment_tool.inputSchema["properties"]
+
+                approved = await client.call_tool(
+                    "send_payment",
+                    {
+                        "recipient": "approved_vendor",
+                        "amount": 25,
+                        "idempotency_key": "http-invoice-001",
+                    },
+                )
+                assert not approved.isError
+
+                duplicate = await client.call_tool(
+                    "send_payment",
+                    {
+                        "recipient": "approved_vendor",
+                        "amount": 25,
+                        "idempotency_key": "http-invoice-001",
+                    },
+                )
+                assert duplicate.isError
+
+                blocked = await client.call_tool(
+                    "send_payment",
+                    {"recipient": "unlisted_vendor", "amount": 10},
+                )
+                assert blocked.isError
 
             process.terminate()
             process.wait(timeout=5)
