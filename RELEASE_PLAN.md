@@ -12,7 +12,7 @@ Living checklist for the hardening release after 0.3.0.
 | SQLite persistence and recovery | Implemented; crash/provider recovery tests exist | Finish full provider-path audit |
 | Agent integrations | LangChain and MCP adapters implemented and tested | Final compatibility and boundary sign-off |
 | Audit and operations | Events, CLI, doctor, retention and compaction implemented | Final operator-workflow and backup review |
-| CI and packaging | Latest PR CI passed 8/8 | Re-run on final candidate |
+| CI and packaging | Latest completed PR CI: 7/8 jobs passed; Ruff lint failed on one unused test variable, now fixed in the current head | Confirm a fresh full run is green |
 | Versioning and publication | Draft changelog added; package remains 0.3.0 | Final approval, version bump, artifact verification, tag and publish |
 
 ## 1. Completed on the release-candidate branch
@@ -43,15 +43,15 @@ These changes are in PR #4, not in the published 0.3.0 package.
 
 ## 2. Verification evidence
 
-- [x] Latest candidate PR workflow: `49462659898`, head `947336757bb0a041ed47b7b048c697480f517730`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13).
+- [x] Earlier candidate PR workflow: `49462659898`, head `947336757bb0a041ed47b7b048c697480f517730`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13).
 - [x] Verified candidate test suite on the latest head: **151 passed** on Python 3.13.18; total coverage **92%** (777 statements, 64 missed). LangChain adapter 100%, MCP adapter 91%, CLI 87%, SQLite storage 93%.
 - [x] Clean dependency install resolved `pydantic 2.14.4`, `langchain-core 0.3.86`, and MCP SDK `2.3.0`; package build/install and public import passed.
 - [x] Concurrent legacy-migration startup, partial-schema rollback, invalid/NULL reservation-state checks, provider-recovery tests, and callable-signature validation are included in the verified candidate suite.
 - [x] Earlier recovery-test workflow: `49457369146`, head `ef2577e8e89e4bec480b251490a98344bb41f885`; all 8 jobs successful.
-- [x] Re-ran the complete workflow after the changelog and release-plan documentation commits; the latest head `9473367` passed all 8 jobs.
+- [ ] Current head `e2c17b8` contains a one-line Ruff cleanup after workflow `49463888162` found an unused local variable in the new MCP callable-object test. The other 7 jobs passed, including all five Python versions, coverage, and build/install. A fresh full run has not yet appeared.
 - [ ] Review final diff for API, compatibility, security and documentation regressions.
 
-Passing CI is evidence that the checked suite passes; it is not proof of production security or external-provider correctness. The latest run validates the current branch head, including the documentation commits; a new run is still required if code changes are made before final candidate selection.
+Passing CI is evidence that the checked suite passes; it is not proof of production security or external-provider correctness. The 8/8 run above is historical evidence for its recorded head, not the current branch. The current head must receive a fresh green run before final candidate selection.
 
 ## 3. Remaining release blockers
 
