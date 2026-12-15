@@ -1254,3 +1254,39 @@ def test_sqlite_triggers_allow_only_the_documented_transition_graph(tmp_path):
 def test_sqlite_store_rejects_invalid_timeout_values(tmp_path, timeout):
     with pytest.raises(ValueError, match="finite positive"):
         SQLiteStore(tmp_path / "invalid-timeout.sqlite3", timeout=timeout)
+
+
+@pytest.mark.parametrize(
+    "table,definition",
+    [
+        ("namespace_policies", "namespace TEXT PRIMARY KEY"),
+        ("reservations", "id INTEGER PRIMARY KEY, namespace TEXT"),
+        ("idempotency_keys", "namespace TEXT PRIMARY KEY"),
+        ("audit_events", "id INTEGER PRIMARY KEY, namespace TEXT"),
+    ],
+)
+def test_sqlite_store_rejects_partial_schemas_transactionally(
+    tmp_path, table, definition
+):
+    import sqlite3
+
+    path = tmp_path / ("partial-%s.sqlite3" % table)
+    connection = sqlite3.connect(path)
+    connection.execute("CREATE TABLE %s (%s)" % (table, definition))
+    connection.commit()
+    connection.close()
+
+    with pytest.raises(ValueError, match="missing required columns"):
+        SQLiteStore(path)
+
+    # Failed initialization must not leave the other newly-created tables
+    # or migration objects behind.
+    connection = sqlite3.connect(path)
+    tables = {
+        row[0]
+        for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).fetchall()
+    }
+    connection.close()
+    assert tables == {table}
