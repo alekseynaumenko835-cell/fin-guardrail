@@ -68,6 +68,7 @@ def _process_open_legacy_store(path):
     records = store.list_reservations("legacy-startup")
     return [record["status"] for record in records]
 
+
 def test_sqlite_state_survives_guard_recreation(tmp_path):
     path = str(tmp_path / "finguard.sqlite3")
     first = FinGuard(make_policy(), store=SQLiteStore(path))
