@@ -433,6 +433,7 @@ class FinGuard:
             call_kwargs = dict(kwargs)
             idempotency_key = call_kwargs.pop("idempotency_key", None)
             bound = signature.bind(*args, **call_kwargs)
+            bound.apply_defaults()
             recipient = bound.arguments["recipient"]
             amount = bound.arguments["amount"]
             try:
