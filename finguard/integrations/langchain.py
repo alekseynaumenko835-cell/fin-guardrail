@@ -4,7 +4,7 @@ from typing import Optional
 
 from pydantic import BaseModel, create_model
 
-from . import FinGuard
+from .. import FinGuard
 
 
 def protect_langchain_tool(guard: FinGuard, tool):
