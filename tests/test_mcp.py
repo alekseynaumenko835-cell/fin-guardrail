@@ -185,7 +185,7 @@ if __name__ == "__main__":
                     "idempotency_key": "stdio-invoice-001",
                 },
             )
-            assert not approved.isError
+            assert not approved.is_error
 
             duplicate = await client.call_tool(
                 "send_payment",
@@ -195,13 +195,13 @@ if __name__ == "__main__":
                     "idempotency_key": "stdio-invoice-001",
                 },
             )
-            assert duplicate.isError
+            assert duplicate.is_error
 
             blocked = await client.call_tool(
                 "send_payment",
                 {"recipient": "unlisted_vendor", "amount": 10},
             )
-            assert blocked.isError
+            assert blocked.is_error
 
     asyncio.run(exercise_client())
     assert marker.read_text(encoding="utf-8").splitlines() == ["called"]
@@ -299,7 +299,7 @@ if __name__ == "__main__":
                         "idempotency_key": "http-invoice-001",
                     },
                 )
-                assert not approved.isError
+                assert not approved.is_error
 
                 duplicate = await client.call_tool(
                     "send_payment",
@@ -309,13 +309,13 @@ if __name__ == "__main__":
                         "idempotency_key": "http-invoice-001",
                     },
                 )
-                assert duplicate.isError
+                assert duplicate.is_error
 
                 blocked = await client.call_tool(
                     "send_payment",
                     {"recipient": "unlisted_vendor", "amount": 10},
                 )
-                assert blocked.isError
+                assert blocked.is_error
 
             process.terminate()
             process.wait(timeout=5)
