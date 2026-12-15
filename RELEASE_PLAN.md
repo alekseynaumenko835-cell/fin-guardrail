@@ -12,7 +12,7 @@ Living checklist for the hardening release after 0.3.0.
 | SQLite persistence and recovery | Implemented; crash/provider recovery tests exist | Finish full provider-path audit |
 | Agent integrations | LangChain and MCP adapters implemented and tested | Final compatibility and boundary sign-off |
 | Audit and operations | Events, CLI, doctor, retention and compaction implemented | Final operator-workflow and backup review |
-| CI and packaging | Workflow `49464062448` passed 8/8 on code head `40fff29`; latest documentation head `266709d` is under CI run `49464255845` | Confirm CI on the final candidate head |
+| CI and packaging | Workflow `49464308211` passed 8/8 on current head `4dffa95c3fac25a58028a396585c668a24b28f39` (lint, build/install, coverage, Python 3.9–3.13) | Re-run CI after any further candidate changes |
 | Versioning and publication | Draft changelog added; package remains 0.3.0 | Final approval, version bump, artifact verification, tag and publish |
 
 ## 1. Completed on the release-candidate branch
@@ -50,10 +50,10 @@ These changes are in PR #4, not in the published 0.3.0 package.
 - [x] Concurrent legacy-migration startup, partial-schema rollback, invalid/NULL reservation-state checks, provider-recovery tests, and callable-signature validation are included in the verified candidate suite.
 - [x] Earlier recovery-test workflow: `49457369146`, head `ef2577e8e89e4bec480b251490a98344bb41f885`; all 8 jobs successful.
 - [x] Workflow `49463888162` exposed one unused local variable in the MCP callable-object test; fixed in `e2c17b8`.
-- [ ] Latest docs head `266709d` (README and SECURITY boundary clarification) is being checked by workflow `49464255845`; verify all jobs before treating the latest head as green.
+- [x] Latest candidate head `4dffa95c3fac25a58028a396585c668a24b28f39` passed workflow `49464308211`; **8/8 jobs successful** (lint, build/install, coverage, Python 3.9–3.13). This run includes the README, SECURITY and release-plan documentation clarifications.
 - [ ] Review final diff for API, compatibility, security and documentation regressions.
 
-Passing CI is evidence that the checked suite passes; it is not proof of production security or external-provider correctness. Each result applies only to its recorded commit. The latest documentation head must receive a fresh green run before final candidate selection.
+Passing CI is evidence that the checked suite passes; it is not proof of production security or external-provider correctness. Each result applies only to its recorded commit. Any subsequent change creates a new candidate head and requires its own fresh green run before final candidate selection.
 
 ## 3. Remaining release blockers
 
