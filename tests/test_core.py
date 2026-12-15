@@ -1140,3 +1140,72 @@ def test_in_memory_daily_spent_refreshes_after_utc_midnight(monkeypatch):
 
     monkeypatch.setattr(finguard, "datetime", NextDayDateTime)
     assert guard.daily_spent == Decimal("0")
+
+
+
+def test_sqlite_uncertain_audit_failure_keeps_pending_hold_and_key(tmp_path):
+    """If uncertainty logging fails, preserve the conservative pending hold."""
+    import sqlite3
+
+    database = tmp_path / "uncertain-audit-failure.sqlite3"
+    policy = AgentSecurityPolicy(
+        max_single_tx_usd=Decimal("100"),
+        max_daily_spend_usd=Decimal("150"),
+        max_tx_per_minute=100,
+        approved_recipients=("vendor",),
+    )
+    store = SQLiteStore(database)
+    guard = FinGuard(policy, store=store, namespace="audit-failure")
+    provider_calls = []
+
+    connection = sqlite3.connect(database)
+    connection.execute(
+        """
+        CREATE TRIGGER fail_status_audit
+        BEFORE INSERT ON audit_events
+        WHEN NEW.event_type = 'reservation.status_changed'
+        BEGIN
+            SELECT RAISE(ABORT, 'simulated audit write failure');
+        END
+        """
+    )
+    connection.commit()
+    connection.close()
+
+    @guard.protect
+    def charge(recipient, amount):
+        provider_calls.append(get_current_idempotency_key())
+        raise TimeoutError("provider outcome unknown")
+
+    with pytest.raises(TimeoutError, match="provider outcome unknown"):
+        charge("vendor", Decimal("20"), idempotency_key="uncertain-audit-key")
+
+    # The status update and its audit event share one SQLite transaction.
+    # If audit insertion fails, the transaction rolls back to pending.
+    record = guard.list_reservations()[0]
+    assert record["status"] == "pending"
+    assert record["idempotency_key"] == "uncertain-audit-key"
+    assert guard.daily_spent == Decimal("20")
+    assert provider_calls == ["uncertain-audit-key"]
+
+    @guard.protect
+    def blind_retry(recipient, amount):
+        provider_calls.append(get_current_idempotency_key())
+        return "must not execute"
+
+    with pytest.raises(SecurityViolation) as blocked:
+        blind_retry(
+            "vendor", Decimal("20"), idempotency_key="uncertain-audit-key"
+        )
+    assert blocked.value.code == "duplicate_idempotency_key"
+    assert provider_calls == ["uncertain-audit-key"]
+
+    connection = sqlite3.connect(database)
+    connection.execute("DROP TRIGGER fail_status_audit")
+    connection.commit()
+    connection.close()
+
+    # An operator can still resolve the pending record after provider review.
+    resolved = guard.reconcile(record["id"], outcome="succeeded")
+    assert resolved["status"] == "committed"
+    assert guard.daily_spent == Decimal("20")
