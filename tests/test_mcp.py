@@ -204,7 +204,8 @@ if __name__ == "__main__":
             assert blocked.is_error
 
     asyncio.run(exercise_client())
-    assert marker.read_text(encoding="utf-8").splitlines() == ["called"]
+    assert marker.read_text(encoding="utf-8").splitlines().count("called") == 1
+    assert marker.read_text(encoding="utf-8").splitlines().count("slow-started") == 1
 
 
 def test_streamable_http_client_round_trip_and_server_disconnect(tmp_path):
@@ -228,6 +229,7 @@ def test_streamable_http_client_round_trip_and_server_disconnect(tmp_path):
 
     server_script.write_text(
         f'''
+import asyncio
 from pathlib import Path
 from decimal import Decimal
 from mcp.server import MCPServer
@@ -246,6 +248,15 @@ guard = FinGuard(AgentSecurityPolicy(
 def send_payment(recipient: str, amount: int) -> str:
     with Path({str(marker)!r}).open("a", encoding="utf-8") as stream:
         stream.write("called\\n")
+    return "submitted"
+
+@protect_mcp_tool(guard, server, name="slow_payment")
+async def slow_payment(recipient: str, amount: int) -> str:
+    with Path({str(marker)!r}).open("a", encoding="utf-8") as stream:
+        stream.write("slow-started\\n")
+    await asyncio.sleep(2)
+    with Path({str(marker)!r}).open("a", encoding="utf-8") as stream:
+        stream.write("slow-finished\\n")
     return "submitted"
 
 if __name__ == "__main__":
@@ -316,6 +327,34 @@ if __name__ == "__main__":
                     {"recipient": "unlisted_vendor", "amount": 10},
                 )
                 assert blocked.is_error
+
+            async with Client(url) as interrupted_client:
+                with pytest.raises(TimeoutError):
+                    await asyncio.wait_for(
+                        interrupted_client.call_tool(
+                            "slow_payment",
+                            {
+                                "recipient": "approved_vendor",
+                                "amount": 5,
+                                "idempotency_key": "http-interrupted-001",
+                            },
+                        ),
+                        timeout=0.25,
+                    )
+
+            assert process.poll() is None
+            assert "slow-started" in marker.read_text(encoding="utf-8")
+
+            async with Client(url) as retry_client:
+                retry = await retry_client.call_tool(
+                    "slow_payment",
+                    {
+                        "recipient": "approved_vendor",
+                        "amount": 5,
+                        "idempotency_key": "http-interrupted-001",
+                    },
+                )
+                assert retry.is_error
 
             process.terminate()
             process.wait(timeout=5)
