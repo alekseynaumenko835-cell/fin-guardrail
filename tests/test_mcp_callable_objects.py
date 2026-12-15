@@ -3,8 +3,8 @@ from decimal import Decimal
 
 import pytest
 
-from finguard import AgentSecurityPolicy, FinGuard
-from finguard.integrations.mcp import protect_mcp_tool
+from finguardrail import AgentSecurityPolicy, FinGuardrail
+from finguardrail.integrations.mcp import protect_mcp_tool
 
 
 def make_server():
@@ -12,11 +12,11 @@ def make_server():
         from mcp.server import MCPServer
     except ImportError:
         pytest.skip("MCP SDK is optional")
-    return MCPServer("FinGuard callable-object test")
+    return MCPServer("FinGuardrail callable-object test")
 
 
 def make_guard():
-    return FinGuard(
+    return FinGuardrail(
         AgentSecurityPolicy(
             max_single_tx_usd=Decimal("100"),
             max_daily_spend_usd=Decimal("150"),
