@@ -136,7 +136,7 @@ def _doctor(path):
                 for row in connection.execute(
                     """
                     SELECT id, status FROM reservations
-                    WHERE status NOT IN (
+                    WHERE status IS NULL OR status NOT IN (
                         'pending', 'committed', 'uncertain', 'released'
                     )
                     ORDER BY id LIMIT 10
