@@ -9,7 +9,7 @@ Living checklist for the hardening release after 0.3.0.
 | Area | Current state | Remaining gate |
 |---|---|---|
 | Core policy and reservations | Implemented on PR branch | Final API and edge-case sign-off |
-| SQLite persistence and recovery | Implemented; crash/provider recovery tests exist | Finish full provider-path audit |
+| SQLite persistence and recovery | Provider-path audit completed on current branch; failure-boundary tests and recovery docs reviewed | Final API/compatibility sign-off on 0.4.0 candidate |
 | Agent integrations | LangChain and MCP adapters implemented and tested | Final compatibility and boundary sign-off |
 | Audit and operations | Events, CLI, doctor, retention and compaction implemented | Final operator-workflow and backup review |
 | CI and packaging | Latest workflow `49475203233` (CI #279) passed 12/12 on PR head `b52f6f8499c0f6151dd5adb071bcdffd5739b0de`; 190 tests passed, 92% coverage (853 statements, 65 missed), Python 3.9–3.13, pinned LangChain/MCP compatibility matrix, lint, wheel + sdist build, and clean wheel install passed. | Re-run CI after any further candidate changes; final 0.4.0 artifact verification remains open |
@@ -75,8 +75,12 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 ### P0 — External-provider recovery and idempotency
 
 - [x] Verified cross-process duplicate-key serialization: the SQLite test launches eight worker processes against one database with the same idempotency key and asserts exactly one successful protected call, one committed reservation and one budget charge. `BEGIN IMMEDIATE` serializes the reservation transaction and the `(namespace, key_hash)` primary key provides a second uniqueness boundary. This verifies same-host SQLite contention; it does not extend SQLite support to multi-host deployments.
-- [ ] Audit every path from reservation creation through provider call to local commit; current tests cover timeout, async cancellation, lost response across restart and reconciliation, but the full path audit remains open.
-- [ ] Test provider success followed by lost response, timeout, cancellation and process termination at each relevant boundary.
+- [x] Complete a boundary-by-boundary review from reservation creation through provider execution and local status commit. Verified that the SQLite reservation, idempotency-key row and creation audit event commit atomically before the provider is called; any failure in that transaction prevents provider execution.
+- [x] Verify provider-call exceptions/timeouts and async cancellation leave a conservative `uncertain` hold; if the uncertainty status/audit write fails, the transaction rolls back and the original `pending` hold and key remain. Blind retries remain blocked.
+- [x] Verify provider success followed by a local commit failure both before and after the status write: FinGuard raises a state-conflict error, preserves the budget hold/key, and requires operator reconciliation before any retry.
+- [x] Verify abrupt process termination immediately after simulated provider success but before the local `committed` transition: restart recovers the `pending` reservation and original key; retry is blocked until provider-side verification and reconciliation.
+- [x] Verify audit-write failure during `not_executed` reconciliation rolls back the release and key deletion together; the hold remains until a later verified reconciliation succeeds.
+- [x] Map the complete recovery boundaries covered by the tests: reservation/audit atomicity, provider timeout/exception, async cancellation, lost response, crash after external success, local commit failure before/after durable status update, uncertainty-audit failure, and reconciliation-audit failure. This is a code-and-test audit of the documented wrapper path, not a guarantee of exactly-once execution across a network or a formal security audit.
 - [x] Test application restart after a simulated provider-success/lost-response window: the `uncertain` hold and original key survive; a blind retry is blocked before reaching the provider. Provider lookup/reconciliation is still required before deciding the next action.
 - [x] Test reconciliation of uncertain records, including repeated identical and conflicting operator decisions, in memory and SQLite.
 - [x] Verify restart recovery for a process-crash `pending` reservation (the subprocess exits abruptly; the next SQLite-backed instance recovers the hold and original key). The same operator workflow is documented for `pending` and `uncertain` records.
@@ -132,3 +136,6 @@ Passing CI is evidence that the checked suite passes; it is not proof of product
 
 
 - [x] Candidate head `b52f6f8499c0f6151dd5adb071bcdffd5739b0de` passed workflow `49475203233` (CI #279); **12/12 jobs successful**. Coverage reports **190 passed, 92% total coverage** (853 statements, 65 missed). Python 3.9–3.13, lint, pinned LangChain/MCP compatibility matrix, wheel + sdist build, and clean wheel installation/import passed. This candidate includes fail-closed handling for incomplete SQLite schemas while preserving supported legacy migrations.
+
+
+- [x] Provider-path audit sign-off on branch head before this documentation update: inspected `FinGuard._reserve`, sync/async wrappers, `SQLiteStore.reserve_with_id`, `set_status`, and reconciliation. The invariant is: durable reservation + idempotency key before provider call; never auto-retry an unknown outcome; never release a hold without verified non-execution; after provider success, a failed local commit is treated as success requiring reconciliation. Existing tests cover each listed failure boundary.
