@@ -224,6 +224,29 @@ def test_cli_migrates_a_known_legacy_database_before_listing(tmp_path, capsys):
         )
 
 
+
+def test_cli_doctor_detects_invalid_persisted_reservation_status(
+    tmp_path, capsys
+):
+    path = tmp_path / "invalid-status.sqlite3"
+    _make_db(path)
+    connection = sqlite3.connect(path)
+    connection.execute(
+        "DROP TRIGGER trg_reservations_valid_status_update"
+    )
+    connection.execute(
+        "UPDATE reservations SET status = 'mystery' WHERE namespace = 'payments'"
+    )
+    connection.commit()
+    connection.close()
+
+    assert main(["doctor", "--db", str(path)]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["ok"] is False
+    assert result["invalid_reservation_statuses"] == [
+        {"id": 1, "status": "mystery"}
+    ]
+
 def test_cli_doctor_detects_missing_or_replaced_lifecycle_triggers(
     tmp_path, capsys
 ):
