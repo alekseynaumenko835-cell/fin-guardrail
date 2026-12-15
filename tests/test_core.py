@@ -321,8 +321,9 @@ def test_only_pending_or_uncertain_reservations_can_be_reconciled():
 
     pay("vendor", Decimal("5"))
     record = guard.list_reservations()[0]
-    with pytest.raises(SecurityViolation, match="reconcilable"):
+    with pytest.raises(SecurityViolation, match="reconcilable") as caught:
         guard.reconcile(record["id"], outcome="not_executed")
+    assert caught.value.code == "reservation_state_conflict"
 
 
 def test_async_failure_marks_reservation_uncertain():
