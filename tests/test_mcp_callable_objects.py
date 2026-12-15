@@ -35,7 +35,7 @@ def test_async_callable_object_is_supported_by_mcp_adapter():
             return "submitted"
 
     server = make_server()
-    protected = protect_mcp_tool(
+    protect_mcp_tool(
         make_guard(), server, name="send_payment"
     )(AsyncPayment())
 
