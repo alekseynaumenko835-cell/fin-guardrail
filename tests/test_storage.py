@@ -188,6 +188,40 @@ def test_sqlite_namespaces_have_independent_budgets(tmp_path):
     pay_a("vendor", Decimal("10"))
     pay_b("vendor", Decimal("10"))
 
+    # Budget totals and reservation history must be scoped to each namespace.
+    assert first.daily_spent == Decimal("10")
+    assert second.daily_spent == Decimal("10")
+    assert len(first.list_reservations()) == 1
+    assert len(second.list_reservations()) == 1
+
+
+def test_sqlite_idempotency_keys_are_isolated_by_namespace(tmp_path):
+    path = str(tmp_path / "namespace-keys.sqlite3")
+    store = SQLiteStore(path)
+    first = FinGuard(make_policy(daily="20"), store=store, namespace="agent-a")
+    second = FinGuard(make_policy(daily="20"), store=store, namespace="agent-b")
+
+    @first.protect
+    def pay_a(recipient, amount):
+        return "a"
+
+    @second.protect
+    def pay_b(recipient, amount):
+        return "b"
+
+    # The same external reference can be used independently by isolated agents.
+    assert pay_a("vendor", Decimal("5"), idempotency_key="invoice-42") == "a"
+    assert pay_b("vendor", Decimal("5"), idempotency_key="invoice-42") == "b"
+
+    with pytest.raises(SecurityViolation, match="Duplicate"):
+        pay_a("vendor", Decimal("5"), idempotency_key="invoice-42")
+    with pytest.raises(SecurityViolation, match="Duplicate"):
+        pay_b("vendor", Decimal("5"), idempotency_key="invoice-42")
+
+    assert first.daily_spent == Decimal("5")
+    assert second.daily_spent == Decimal("5")
+
+
 def test_sqlite_rejects_policy_mismatch_in_shared_namespace(tmp_path):
     path = str(tmp_path / "policy.sqlite3")
     store = SQLiteStore(path)
