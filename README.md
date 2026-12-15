@@ -122,7 +122,7 @@ The CLI never prints raw idempotency keys. `doctor` opens the database read-only
 
 ## Persistent state with SQLite
 
-Version 0.3.0 adds an optional SQLite store. By default, reservation state is local to each `FinGuard` instance; pass a file-backed `SQLiteStore` to persist reservations and coordinate processes on the same host.
+The optional SQLite store was introduced in version 0.3.0. By default, reservation state is local to each `FinGuard` instance; pass a file-backed `SQLiteStore` to persist reservations and coordinate processes on the same host.
 
 ~~~python
 from decimal import Decimal
