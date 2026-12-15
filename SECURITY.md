@@ -1,6 +1,6 @@
 # Security Policy
 
-FinGuard is security-related software. Please report suspected vulnerabilities responsibly.
+FinGuardrail is security-related software. Please report suspected vulnerabilities responsibly.
 
 ## Supported versions
 
@@ -14,14 +14,14 @@ Use GitHub's private vulnerability reporting feature for this repository (the **
 
 - A clear description of the issue and its potential impact.
 - A minimal reproduction or proof of concept that does not access real funds or third-party systems.
-- The affected FinGuard version, Python version, and relevant configuration.
+- The affected FinGuardrail version, Python version, and relevant configuration.
 - Any suggested mitigation, if known.
 
 Please allow maintainers reasonable time to investigate and prepare a fix before public disclosure.
 
 ## Security boundary and threat model
 
-FinGuard enforces configured checks when an operation is invoked through a function or tool that has been wrapped by the library. It is an application-level guardrail, **not** a sandbox, reference monitor, or isolation boundary.
+FinGuardrail enforces configured checks when an operation is invoked through a function or tool that has been wrapped by the library. It is an application-level guardrail, **not** a sandbox, reference monitor, or isolation boundary.
 
 In particular:
 
@@ -49,8 +49,8 @@ The repository includes a regression test that deliberately invokes the original
 
 ## Operational limitations
 
-FinGuard does not independently verify identity, provider authorization, payment settlement, or whether an external operation succeeded. Exceptions and timeouts can leave reservations uncertain; process crashes can leave them pending. Review provider-side transaction records before reconciling such reservations.
+FinGuardrail does not independently verify identity, provider authorization, payment settlement, or whether an external operation succeeded. Exceptions and timeouts can leave reservations uncertain; process crashes can leave them pending. Review provider-side transaction records before reconciling such reservations.
 
-A protected function must await the provider operation and return only after that operation has reached the outcome the application intends to record. Do not launch a payment in a detached/background task and then return from the protected function: FinGuard commits the reservation when the wrapper returns and cannot track side effects that continue afterward. If background execution is needed, use a separate durable job workflow with its own reservation, provider idempotency key, and reconciliation process.
+A protected function must await the provider operation and return only after that operation has reached the outcome the application intends to record. Do not launch a payment in a detached/background task and then return from the protected function: FinGuardrail commits the reservation when the wrapper returns and cannot track side effects that continue afterward. If background execution is needed, use a separate durable job workflow with its own reservation, provider idempotency key, and reconciliation process.
 
-Do not use FinGuard as the sole security control for real-money operations. Retain provider-side controls, independent authorization, reconciliation, and human approval where appropriate.
+Do not use FinGuardrail as the sole security control for real-money operations. Retain provider-side controls, independent authorization, reconciliation, and human approval where appropriate.
