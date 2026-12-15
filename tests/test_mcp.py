@@ -4,7 +4,12 @@ from decimal import Decimal
 
 import pytest
 
-from finguard import AgentSecurityPolicy, FinGuard, SecurityViolation
+from finguard import (
+    AgentSecurityPolicy,
+    FinGuard,
+    SecurityViolation,
+    get_current_idempotency_key,
+)
 from finguard.integrations.mcp import protect_mcp_tool
 
 
@@ -34,7 +39,7 @@ def test_registered_mcp_dispatch_is_guarded_and_exposes_idempotency_key():
 
     @protect_mcp_tool(guard, server, name="send_payment")
     def send_payment(recipient: str, amount: int) -> str:
-        calls.append((recipient, amount))
+        calls.append((recipient, amount, get_current_idempotency_key()))
         return "submitted"
 
     assert "idempotency_key" in inspect.signature(send_payment).parameters
@@ -45,7 +50,7 @@ def test_registered_mcp_dispatch_is_guarded_and_exposes_idempotency_key():
         "idempotency_key": "invoice-001",
     }))
 
-    assert calls == [("approved_vendor", 25)]
+    assert calls == [("approved_vendor", 25, "invoice-001")]
     assert result is not None
     with pytest.raises(SecurityViolation, match="Duplicate idempotency_key"):
         send_payment(
