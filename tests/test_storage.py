@@ -1135,3 +1135,65 @@ def test_sqlite_status_triggers_are_created_on_legacy_migration_and_reopen(tmp_p
             )
     finally:
         connection.close()
+
+
+def test_sqlite_triggers_allow_only_the_documented_transition_graph(tmp_path):
+    path = str(tmp_path / "sql-transition-graph.sqlite3")
+    store = SQLiteStore(path)
+    reservation_ids = []
+    for _ in range(5):
+        reservation_id, _ = store.reserve_with_id(
+            "payments",
+            Decimal("1"),
+            None,
+            Decimal("20"),
+            20,
+            "test-policy",
+        )
+        reservation_ids.append(reservation_id)
+
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute(
+            "UPDATE reservations SET status = 'committed' WHERE id = ?",
+            (reservation_ids[0],),
+        )
+        connection.execute(
+            "UPDATE reservations SET status = 'uncertain' WHERE id = ?",
+            (reservation_ids[1],),
+        )
+        connection.execute(
+            "UPDATE reservations SET status = 'released' WHERE id = ?",
+            (reservation_ids[2],),
+        )
+        connection.execute(
+            "UPDATE reservations SET status = 'uncertain' WHERE id = ?",
+            (reservation_ids[3],),
+        )
+        connection.execute(
+            "UPDATE reservations SET status = 'committed' WHERE id = ?",
+            (reservation_ids[3],),
+        )
+        connection.execute(
+            "UPDATE reservations SET status = 'uncertain' WHERE id = ?",
+            (reservation_ids[4],),
+        )
+        connection.execute(
+            "UPDATE reservations SET status = 'released' WHERE id = ?",
+            (reservation_ids[4],),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    statuses = {
+        record["id"]: record["status"]
+        for record in store.list_reservations("payments", limit=10)
+    }
+    assert [statuses[item] for item in reservation_ids] == [
+        "committed",
+        "uncertain",
+        "released",
+        "committed",
+        "released",
+    ]
