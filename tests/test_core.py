@@ -277,3 +277,55 @@ def test_async_failure_marks_reservation_uncertain():
         asyncio.run(pay(recipient="vendor", amount=Decimal("8")))
 
     assert guard.list_reservations()[0]["status"] == "uncertain"
+
+
+def test_audit_events_record_allowed_blocked_and_status_transitions():
+    guard = make_guard()
+
+    @guard.protect
+    def pay(recipient, amount):
+        return "ok"
+
+    pay("vendor", Decimal("10"))
+    with pytest.raises(SecurityViolation):
+        pay("unapproved-recipient", Decimal("1"))
+
+    events = guard.list_events()
+    assert [event["event_type"] for event in events] == [
+        "decision.blocked",
+        "reservation.status_changed",
+        "reservation.created",
+    ]
+    assert events[0]["outcome"] == "blocked"
+    assert events[0]["reason_code"] == "recipient_not_allowed"
+    assert events[1]["outcome"] == "committed"
+    assert events[1]["reason_code"] == "wrapped_call_returned"
+    assert events[2]["outcome"] == "allowed"
+    # The journal must not contain raw recipient, amount, or idempotency values.
+    assert all("recipient" not in event and "amount" not in event
+               and "idempotency_key" not in event for event in events)
+
+
+def test_audit_events_capture_uncertain_state_and_support_filters():
+    guard = make_guard()
+
+    @guard.protect
+    def pay(recipient, amount):
+        raise TimeoutError("provider timeout")
+
+    with pytest.raises(TimeoutError):
+        pay("vendor", Decimal("8"), idempotency_key="private-key")
+
+    events = guard.list_events(event_type="reservation.status_changed")
+    assert len(events) == 1
+    assert events[0]["outcome"] == "uncertain"
+    assert events[0]["reason_code"] == "wrapped_call_raised"
+    assert guard.list_events(outcome="allowed") == [
+        guard.list_events(event_type="reservation.created")[0]
+    ]
+
+
+def test_audit_event_limit_is_validated():
+    guard = make_guard()
+    with pytest.raises(ValueError, match="limit"):
+        guard.list_events(limit=0)
