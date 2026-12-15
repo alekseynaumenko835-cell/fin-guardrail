@@ -676,8 +676,8 @@ def test_legacy_sqlite_migration_is_repeatable_and_preserves_key_tombstones(tmp_
         "SELECT status FROM reservations WHERE namespace = ?",
         ("legacy-repeat",),
     ).fetchall()
-    old_index = connection.execute(
-        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' "
+    index_sql = connection.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'index' "
         "AND name = 'idx_reservations_namespace_key'"
     ).fetchone()[0]
     connection.close()
@@ -685,4 +685,6 @@ def test_legacy_sqlite_migration_is_repeatable_and_preserves_key_tombstones(tmp_
     assert "status" in columns
     assert tombstones == 1
     assert migrated == [("committed",)]
-    assert old_index == 0
+    # The legacy index is replaced under the same stable name, but its
+    # predicate must now allow key reuse only after an explicit release.
+    assert "status != 'released'" in index_sql
