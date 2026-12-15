@@ -990,3 +990,92 @@ def test_sqlite_store_allows_only_documented_reconciliation_transitions(tmp_path
 
     with pytest.raises(SecurityViolation, match="reconcilable"):
         store.set_status("payments", reservation_id, "committed")
+
+
+
+def test_sqlite_triggers_reject_direct_sql_reservation_state_bypasses(tmp_path):
+    import sqlite3
+
+    path = str(tmp_path / "sql-transition-triggers.sqlite3")
+    store = SQLiteStore(path)
+    guard = FinGuard(make_policy(daily="50"), store=store, namespace="payments")
+
+    @guard.protect
+    def pay(recipient, amount):
+        return "ok"
+
+    pay("vendor", Decimal("10"), idempotency_key="trigger-terminal-key")
+    record = guard.list_reservations()[0]
+
+    connection = sqlite3.connect(path)
+    try:
+        with pytest.raises(sqlite3.IntegrityError, match="invalid reservation status transition"):
+            connection.execute(
+                "UPDATE reservations SET status = 'released' WHERE namespace = ? AND id = ?",
+                ("payments", record["id"]),
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="invalid reservation status transition"):
+            connection.execute(
+                "UPDATE reservations SET status = 'pending' WHERE namespace = ? AND id = ?",
+                ("payments", record["id"]),
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="invalid reservation status"):
+            connection.execute(
+                "UPDATE reservations SET status = 'approved' WHERE namespace = ? AND id = ?",
+                ("payments", record["id"]),
+            )
+        connection.rollback()
+    finally:
+        connection.close()
+
+    assert guard.list_reservations()[0]["status"] == "committed"
+    with pytest.raises(SecurityViolation, match="Duplicate"):
+        pay("vendor", Decimal("1"), idempotency_key="trigger-terminal-key")
+    assert guard.daily_spent == Decimal("10")
+
+
+def test_sqlite_status_triggers_are_created_on_legacy_migration_and_reopen(tmp_path):
+    import sqlite3
+
+    path = str(tmp_path / "trigger-migration.sqlite3")
+    connection = sqlite3.connect(path)
+    connection.execute(
+        """
+        CREATE TABLE reservations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            namespace TEXT NOT NULL,
+            amount TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            utc_day TEXT NOT NULL,
+            idempotency_key TEXT
+        )
+        """
+    )
+    connection.execute(
+        """
+        INSERT INTO reservations
+            (namespace, amount, created_at, utc_day, idempotency_key)
+        VALUES ('legacy', '4.00', 1.0, '2026-01-01', 'legacy-key')
+        """
+    )
+    connection.commit()
+    connection.close()
+
+    SQLiteStore(path)
+    SQLiteStore(path)
+
+    connection = sqlite3.connect(path)
+    try:
+        triggers = {
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'trigger'"
+            )
+        }
+        assert "trg_reservations_valid_status_insert" in triggers
+        assert "trg_reservations_valid_status_update" in triggers
+        with pytest.raises(sqlite3.IntegrityError, match="invalid reservation status transition"):
+            connection.execute(
+                "UPDATE reservations SET status = 'released' WHERE namespace = 'legacy'"
+            )
+    finally:
+        connection.close()
