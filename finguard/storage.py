@@ -174,6 +174,19 @@ class SQLiteStore:
                     "DEFAULT 'committed'"
                 )
 
+            invalid_status = connection.execute(
+                """
+                SELECT id, status FROM reservations
+                WHERE status NOT IN ('pending', 'committed', 'uncertain', 'released')
+                LIMIT 1
+                """
+            ).fetchone()
+            if invalid_status is not None:
+                raise ValueError(
+                    "Unsupported SQLite data: reservation %s has invalid status %r"
+                    % (invalid_status[0], invalid_status[1])
+                )
+
             connection.execute("DROP INDEX IF EXISTS idx_reservations_namespace_key")
             connection.execute(
                 """
