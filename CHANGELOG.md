@@ -1,17 +1,24 @@
 # Changelog
 
-All notable changes are documented here.
+All notable changes to FinGuardrail are documented here.
 
-## [Unreleased] — planned 0.5.0
+## [0.5.0] — 2026-12-15
 
 ### Changed
 
-- Rebrand the product from FinGuard to FinGuardrail.
-- Rename the Python import package from `finguard` to `finguardrail`.
-- Rename the public guard class from `FinGuard` to `FinGuardrail`.
-- Rename the console command from `finguard` to `fin-guardrail`.
-- Keep the PyPI distribution name `fin-guardrail` and the SQLite schema unchanged.
-- This is an intentional breaking API rename; no legacy import or CLI aliases are planned.
+- Rebranded the product from FinGuard to **FinGuardrail**.
+- Renamed the Python import package from `finguard` to `finguardrail`.
+- Renamed the public guard class from `FinGuard` to `FinGuardrail`.
+- Renamed the console command from `finguard` to `fin-guardrail`.
+- Kept the PyPI distribution name `fin-guardrail` and the SQLite schema unchanged.
+- Made the public API rename an intentional breaking change; legacy import and CLI aliases are not included.
+
+### Verification
+
+- GitHub Actions: all 13 CI jobs passed on the release commit.
+- Built wheel and source distribution installed successfully in clean environments.
+- Python 3.9–3.13 test matrix, lint, coverage, LangChain/MCP compatibility, and the 0.4.0-to-0.5.0 SQLite upgrade-compatibility check passed.
+- GitHub Release and PyPI publication completed successfully.
 
 ## [0.4.0] — 2026-12-15
 
@@ -27,7 +34,6 @@ FinGuard 0.4.0 added durable reservations, operator recovery, structured audit e
 - `finguard` CLI commands for reservations, events, database diagnostics, and reconciliation.
 - Optional LangChain `StructuredTool` and official MCP SDK 2.3+ server-tool adapters.
 - Runnable simulated-payment example and expanded integration, recovery, and concurrency tests.
-- CI coverage for Python 3.9–3.13, linting, coverage reporting, archive-content inspection, and clean wheel/source-distribution installation.
 
 ### Changed
 
@@ -51,8 +57,8 @@ FinGuard 0.4.0 added durable reservations, operator recovery, structured audit e
 
 - The base package supports Python 3.9 and newer with Pydantic v2 (`pydantic>=2.0.0,<3.0.0`); Pydantic v3 is not yet supported.
 - The MCP integration requires Python 3.11 or newer and the official MCP SDK 2.3+.
-- LangChain integration is optional and supports `langchain-core>=0.3.0,<2.0.0`; CI explicitly checks the 0.3.0 and 1.9.5 lines on Python 3.11 and 3.13.
+- LangChain integration is optional and supports `langchain-core>=0.3.0,<2.0.0`.
 - Existing SQLite reservations are migrated as committed to preserve previously accounted spend.
 
-[Unreleased]: https://github.com/alekseynaumenko835-cell/fin-guardrail/compare/v0.4.0...HEAD
+[0.5.0]: https://github.com/alekseynaumenko835-cell/fin-guardrail/releases/tag/v0.5.0
 [0.4.0]: https://github.com/alekseynaumenko835-cell/fin-guardrail/releases/tag/v0.4.0
