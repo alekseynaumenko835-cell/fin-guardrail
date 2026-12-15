@@ -1349,6 +1349,40 @@ def test_sqlite_store_rejects_invalid_timeout_values(tmp_path, timeout):
         ("audit_events", "id INTEGER PRIMARY KEY, namespace TEXT"),
     ],
 )
+
+def test_sqlite_store_rejects_unknown_persisted_reservation_status(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "invalid-status.sqlite3"
+    store = SQLiteStore(path)
+    reservation_id, _ = store.reserve_with_id(
+        "invalid-status", Decimal("5"), None, Decimal("50"), 10, "policy-v1"
+    )
+
+    connection = sqlite3.connect(path)
+    connection.execute(
+        "DROP TRIGGER trg_reservations_valid_status_update"
+    )
+    connection.execute(
+        "UPDATE reservations SET status = 'mystery' WHERE id = ?",
+        (reservation_id,),
+    )
+    connection.commit()
+    connection.close()
+
+    with pytest.raises(ValueError, match="invalid status"):
+        SQLiteStore(path)
+
+    # Startup rejection is transactional and leaves the bad row untouched
+    # for explicit operator repair rather than silently rewriting history.
+    connection = sqlite3.connect(path)
+    status = connection.execute(
+        "SELECT status FROM reservations WHERE id = ?",
+        (reservation_id,),
+    ).fetchone()[0]
+    connection.close()
+    assert status == "mystery"
+
 def test_sqlite_store_rejects_partial_schemas_transactionally(
     tmp_path, table, definition
 ):
