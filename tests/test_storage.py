@@ -759,10 +759,10 @@ def test_sqlite_commit_write_failure_keeps_reservation_and_blocks_retry(tmp_path
     guard = FinGuard(make_policy(daily="50"), store=store, namespace="commit-failure")
     original_set_status = store.set_status
 
-    def fail_committed_status(namespace, reservation_id, status, allowed_from):
+    def fail_committed_status(namespace, reservation_id, status):
         if status == "committed":
             raise sqlite3.OperationalError("simulated database write failure")
-        return original_set_status(namespace, reservation_id, status, allowed_from)
+        return original_set_status(namespace, reservation_id, status)
 
     store.set_status = fail_committed_status
     calls = []
@@ -954,3 +954,39 @@ def test_sqlite_namespace_policy_mismatch_has_stable_code(tmp_path):
     with pytest.raises(SecurityViolation) as mismatch:
         second_payment("vendor", Decimal("1"))
     assert mismatch.value.code == "policy_mismatch"
+
+
+def test_sqlite_store_rejects_terminal_state_rewrite_and_preserves_key(tmp_path):
+    path = str(tmp_path / "terminal-transition.sqlite3")
+    store = SQLiteStore(path)
+    guard = FinGuard(make_policy(daily="50"), store=store, namespace="payments")
+
+    @guard.protect
+    def pay(recipient, amount):
+        return "ok"
+
+    pay("vendor", Decimal("10"), idempotency_key="terminal-key")
+    record = guard.list_reservations()[0]
+
+    with pytest.raises(SecurityViolation, match="reconcilable"):
+        store.set_status("payments", record["id"], "released")
+
+    assert guard.list_reservations()[0]["status"] == "committed"
+    with pytest.raises(SecurityViolation, match="Duplicate"):
+        pay("vendor", Decimal("1"), idempotency_key="terminal-key")
+    assert guard.daily_spent == Decimal("10")
+
+
+def test_sqlite_store_allows_only_documented_reconciliation_transitions(tmp_path):
+    store = SQLiteStore(tmp_path / "transitions.sqlite3")
+    reservation_id, _ = store.reserve_with_id(
+        "payments", Decimal("5"), "transition-key", Decimal("50"), 10, "policy-v1"
+    )
+
+    uncertain = store.set_status("payments", reservation_id, "uncertain")
+    assert uncertain["status"] == "uncertain"
+    released = store.set_status("payments", reservation_id, "released")
+    assert released["status"] == "released"
+
+    with pytest.raises(SecurityViolation, match="reconcilable"):
+        store.set_status("payments", reservation_id, "committed")
