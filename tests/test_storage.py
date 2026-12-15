@@ -44,6 +44,23 @@ def _process_duplicate_key(args):
         return False
 
 
+def _process_rate_limited_reservation(args):
+    path, number = args
+    guard = FinGuard(
+        make_policy(daily="1000", per_minute=3),
+        store=SQLiteStore(path),
+        namespace="rate-limited",
+    )
+
+    @guard.protect
+    def pay(recipient, amount):
+        return True
+
+    try:
+        return pay("vendor", Decimal("1"), idempotency_key="rate-worker-%s" % number)
+    except SecurityViolation:
+        return False
+
 def test_sqlite_state_survives_guard_recreation(tmp_path):
     path = str(tmp_path / "finguard.sqlite3")
     first = FinGuard(make_policy(), store=SQLiteStore(path))
@@ -84,6 +101,43 @@ def test_sqlite_daily_budget_is_atomic_across_guard_instances(tmp_path):
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(attempt, range(8)))
     assert sum(results) == 5
+
+
+def test_sqlite_daily_spent_refreshes_across_guard_instances(tmp_path):
+    path = str(tmp_path / "live-spend.sqlite3")
+    first = FinGuard(make_policy(daily="50"), store=SQLiteStore(path))
+    second = FinGuard(make_policy(daily="50"), store=SQLiteStore(path))
+
+    @first.protect
+    def pay_first(recipient, amount):
+        return True
+
+    @second.protect
+    def pay_second(recipient, amount):
+        return True
+
+    pay_first("vendor", Decimal("10"))
+    pay_second("vendor", Decimal("15"))
+
+    assert first.daily_spent == Decimal("25")
+    assert second.daily_spent == Decimal("25")
+
+
+def test_sqlite_rate_limit_is_atomic_across_processes(tmp_path):
+    path = str(tmp_path / "rate-processes.sqlite3")
+    with ProcessPoolExecutor(max_workers=10) as pool:
+        results = list(pool.map(
+            _process_rate_limited_reservation,
+            [(path, index) for index in range(10)],
+        ))
+
+    assert sum(results) == 3
+    guard = FinGuard(
+        make_policy(daily="1000", per_minute=3),
+        store=SQLiteStore(path),
+        namespace="rate-limited",
+    )
+    assert len(guard.list_reservations()) == 3
 
 
 def test_sqlite_coordinates_separate_processes(tmp_path):
