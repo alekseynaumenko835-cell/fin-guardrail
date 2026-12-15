@@ -16,7 +16,7 @@ This section describes changes on the 0.4.0 release-candidate branch. It is not 
 - `finguard` CLI commands for reservations, events, database diagnostics, and reconciliation.
 - Optional LangChain `StructuredTool` and official MCP SDK 2.3+ server-tool adapters.
 - Runnable simulated-payment example and expanded integration, recovery, and concurrency tests.
-- CI coverage for Python 3.9–3.13, linting, coverage reporting, and clean wheel installation.
+- CI coverage for Python 3.9–3.13, linting, coverage reporting, archive-content inspection, and clean wheel/source-distribution installation.
 
 ### Changed
 
