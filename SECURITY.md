@@ -27,6 +27,7 @@ In particular:
 
 - A wrapped function does not protect another reference to the original function.
 - The LangChain adapter returns a protected copy of a `StructuredTool`; it intentionally does not mutate or revoke the original tool.
+- The MCP adapter registers a protected callable with the official MCP SDK v2 `MCPServer` tool registry. It protects calls routed through that registered tool, but it does not intercept other routes or revoke references to the original function.
 - Giving an agent both the protected copy and the original tool leaves an unguarded path.
 - A second tool, callback, plugin, direct provider client, or application route that can perform the same financial action may bypass the wrapped path.
 - Code with permission to modify the process, replace the guard, or write directly to its SQLite database is outside the protection boundary.
@@ -36,14 +37,15 @@ In particular:
 
 Before exposing tools to an agent:
 
-1. Build the complete tool collection that the agent will receive.
-2. Replace every financial-action tool with its protected copy.
-3. Do not expose original tool objects, original function references, provider clients, or alternate unguarded routes to the agent.
-4. Review callbacks and error handlers for side effects that can perform financial actions outside the protected call.
-5. Keep provider-side authorization, provider idempotency, transaction limits, and independent reconciliation enabled.
-6. Test both the protected invocation path and the application's actual agent dispatch configuration. A unit test of the wrapper alone does not prove that every production route uses it.
+1. Identify every financial-action tool and every route that can reach the provider.
+2. For LangChain, give the agent only the protected copies returned by the adapter.
+3. For MCP, register financial functions with `protect_mcp_tool` on the server that handles the agent's `tools/call` requests.
+4. Do not expose original function references, provider clients, or alternate unguarded routes to the agent.
+5. Review callbacks and error handlers for side effects that can perform financial actions outside the protected call.
+6. Keep provider-side authorization, provider idempotency, transaction limits, and independent reconciliation enabled.
+7. Test both the protected invocation path and the application's actual agent dispatch configuration. A unit test of the wrapper alone does not prove that every production route uses it.
 
-The repository includes a regression test that deliberately invokes the original LangChain tool to demonstrate this limitation. That test is intentional: it documents a bypass that the adapter cannot prevent by itself.
+The repository includes a regression test that deliberately invokes the original LangChain tool to demonstrate this limitation. That test is intentional: it documents a bypass that the adapter cannot prevent by itself. The MCP integration tests call the registered tool through the SDK server's `call_tool` dispatch method; they do not claim to intercept arbitrary handlers or alternate routes.
 
 ## Operational limitations
 
