@@ -60,7 +60,7 @@ jobs:
           with tarfile.open(sdist_path, "r:gz") as sdist:
               sdist_names = set(sdist.getnames())
 
-          required = ("finguard/__init__.py", "finguard/storage.py", "finguard/cli.py")
+          required = ("finguardrail/__init__.py", "finguardrail/storage.py", "finguardrail/cli.py")
           for name in required:
               assert name in wheel_names, f"Wheel is missing {name}"
               assert any(path.endswith("/" + name) for path in sdist_names), (
@@ -74,25 +74,25 @@ jobs:
           PY
       - name: Install wheel in a clean virtual environment
         run: |
-          python -m venv "${{ runner.temp }}/finguard-wheel-venv"
-          "${{ runner.temp }}/finguard-wheel-venv/bin/python" -m pip install dist/*.whl
+          python -m venv "${{ runner.temp }}/fin-guardrail-wheel-venv"
+          "${{ runner.temp }}/fin-guardrail-wheel-venv/bin/python" -m pip install dist/*.whl
       - name: Install source distribution in a clean virtual environment
         run: |
-          python -m venv "${{ runner.temp }}/finguard-sdist-venv"
-          "${{ runner.temp }}/finguard-sdist-venv/bin/python" -m pip install dist/*.tar.gz
+          python -m venv "${{ runner.temp }}/fin-guardrail-sdist-venv"
+          "${{ runner.temp }}/fin-guardrail-sdist-venv/bin/python" -m pip install dist/*.tar.gz
       - name: Verify wheel and source-distribution installs outside the repository
         working-directory: ${{ runner.temp }}
         run: |
-          for env in finguard-wheel-venv finguard-sdist-venv; do
+          for env in fin-guardrail-wheel-venv fin-guardrail-sdist-venv; do
             "${{ runner.temp }}/$env/bin/python" - <<'PY'
           from importlib.metadata import version
-          import finguard
+          import finguardrail
 
           installed_version = version("fin-guardrail")
           assert installed_version, "Package metadata has no version"
-          assert hasattr(finguard, "FinGuard"), "FinGuard public API is missing"
+          assert hasattr(finguardrail, "FinGuardrail"), "FinGuardrail public API is missing"
           print(f"Installed fin-guardrail {installed_version}")
-          print(f"Imported package from: {finguard.__file__}")
+          print(f"Imported package from: {finguardrail.__file__}")
           PY
           done
       - name: Upload build artifacts
@@ -112,7 +112,7 @@ jobs:
       - name: Install package and coverage tools
         run: python -m pip install -e ".[test]" pytest-cov
       - name: Run tests with coverage
-        run: python -m pytest -q --cov=finguard --cov-report=term-missing --cov-report=xml
+        run: python -m pytest -q --cov=finguardrailrail --cov-report=term-missing --cov-report=xml
       - name: Upload coverage report
         uses: actions/upload-artifact@v4
         with:
