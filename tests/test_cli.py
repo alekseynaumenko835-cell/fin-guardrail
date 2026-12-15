@@ -121,10 +121,14 @@ def test_cli_rejects_blank_namespace_before_opening_database(tmp_path):
 
 
 def test_cli_reports_database_operation_errors_cleanly(tmp_path, capsys):
-    path = tmp_path / "ledger.sqlite3"
-    _make_db(path)
-    path.unlink()
-    path.mkdir()
+    path = tmp_path / "incomplete.sqlite3"
+    connection = sqlite3.connect(path)
+    for table in (
+        "namespace_policies", "reservations", "idempotency_keys", "audit_events"
+    ):
+        connection.execute("CREATE TABLE %s (id INTEGER)" % table)
+    connection.commit()
+    connection.close()
 
     assert main(["events", "--db", str(path)]) == 1
     assert "database operation failed" in capsys.readouterr().err
