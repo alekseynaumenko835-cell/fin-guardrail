@@ -147,6 +147,35 @@ Each worker must use the same database file, namespace, and policy limits to sha
 
 SQLite also installs database triggers that reject invalid reservation status changes, including attempts to rewrite terminal records through direct SQL updates. These triggers enforce the documented lifecycle against accidental or unsupported writes; they are **not a tamper-proof security boundary**. Anyone who can modify the database file or its schema can bypass or remove them. Protect filesystem access, retain provider-side authorization/idempotency, and treat the provider as the source of truth.
 
+## SQLite backup and restore
+
+Treat the SQLite ledger as security-sensitive operational data. Reservation rows contain the original idempotency keys (the CLI hides them, but the database does not); restrict filesystem access and encrypt backups at rest.
+
+For a live database, use SQLite's online backup API instead of copying the database file while the application may be writing to it:
+
+```python
+from pathlib import Path
+import sqlite3
+
+source_uri = Path("./var/finguard.sqlite3").resolve().as_uri() + "?mode=ro"
+source = sqlite3.connect(source_uri, uri=True)
+destination = sqlite3.connect("./backups/finguard.sqlite3")
+try:
+    source.backup(destination)
+    integrity = destination.execute("PRAGMA integrity_check").fetchone()[0]
+    if integrity != "ok":
+        raise RuntimeError(f"Backup integrity check failed: {integrity}")
+finally:
+    destination.close()
+    source.close()
+```
+
+The backup must be treated as one complete database, including reservations, namespace policies, audit events, and the `idempotency_keys` tombstone table. Do not export only the visible reservation rows: that can discard duplicate-key protection.
+
+To restore, stop every process that uses the ledger, preserve the current database for investigation, and restore the complete backup before restarting workers. Then run `finguard doctor --db ./var/finguard.sqlite3` and inspect pending/uncertain reservations. A backup is only a point-in-time snapshot: it may not contain operations performed after it was taken. Before allowing new provider calls after a restore, compare the snapshot with provider-side transaction history and reconcile any operations that occurred after the backup. Never infer that a missing local row means the provider operation did not happen.
+
+Keep backups access-controlled, encrypted, and on a separate failure domain. Test restoration periodically; a backup that has never been restored is not a verified recovery plan.
+
 ## LangChain integration
 
 Install the optional integration extra:
