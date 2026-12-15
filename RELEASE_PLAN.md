@@ -1,8 +1,8 @@
-# FinGuard 0.4.0 Release Plan
+# FinGuard 0.4.0 Release Plan (Archived)
 
-Living checklist for the hardening release after 0.3.0.
+Historical checklist for the 0.4.0 hardening release. This file is retained as a record of the 0.4.0 work; the active release plan is [RELEASE_PLAN_0.5.0.md](RELEASE_PLAN_0.5.0.md).
 
-> **Status (2026-12-15): MERGED CANDIDATE VERIFIED; AWAITING RELEASE APPROVAL.** PR #4 is merged. Current `main` is `992304fed4871be3bf53eb4fbf435b3b90178961`; workflow `49477161154` completed successfully with 12/12 jobs. Package metadata is `0.4.0`; the wheel and sdist passed archive inspection and clean installation in CI. No `v0.4.0` tag, GitHub Release, or PyPI publication has been created.
+> **Final status (2026-12-15): RELEASED.** PR #4 was merged, tag `v0.4.0` and the GitHub Release were created, and `fin-guardrail==0.4.0` was published to PyPI through GitHub Actions. The release workflow completed successfully. This archived checklist is not the active 0.5.0 plan.
 
 ## Release dashboard
 
