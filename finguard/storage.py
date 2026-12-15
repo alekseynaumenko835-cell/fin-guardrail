@@ -258,8 +258,8 @@ class SQLiteStore:
             connection.execute(
                 """
                 INSERT INTO audit_events
-                    (namespace, created_at, event_type, outcome, reason_code, "
-                    "reservation_id)
+                    (namespace, created_at, event_type, outcome, reason_code,
+                     reservation_id)
                 VALUES (?, ?, 'reservation.created', 'allowed', NULL, ?)
                 """,
                 (namespace, now, reservation_id),
@@ -325,7 +325,8 @@ class SQLiteStore:
             connection.execute(
                 """
                 INSERT INTO audit_events
-                    (namespace, created_at, event_type, outcome, reason_code, reservation_id)
+                    (namespace, created_at, event_type, outcome, reason_code,
+                     reservation_id)
                 VALUES (?, ?, 'reservation.status_changed', ?, ?, ?)
                 """,
                 (
@@ -558,7 +559,11 @@ class SQLiteStore:
     def list_events(self, namespace, event_type=None, outcome=None, limit=100,
                     reason_code=None):
         """Return newest audit events for one namespace with optional filters."""
-        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
+        if (
+            not isinstance(limit, int)
+            or isinstance(limit, bool)
+            or not 1 <= limit <= 1000
+        ):
             raise ValueError("limit must be an integer between 1 and 1000")
         clauses = ["namespace = ?"]
         values = [namespace]
