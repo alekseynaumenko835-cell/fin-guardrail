@@ -303,8 +303,29 @@ class SQLiteStore:
     def reserve_with_id(self, namespace, amount, idempotency_key,
                         max_daily_spend, max_tx_per_minute, policy_signature):
         """Create a pending reservation atomically and return (id, daily_spent)."""
-        value = Decimal(amount)
-        daily_limit = Decimal(max_daily_spend)
+        if not isinstance(namespace, str) or not namespace.strip():
+            raise ValueError("namespace must be a non-empty string")
+        try:
+            value = Decimal(str(amount))
+            daily_limit = Decimal(str(max_daily_spend))
+        except (InvalidOperation, TypeError, ValueError):
+            raise ValueError("amount and max_daily_spend must be valid Decimals")
+        if not value.is_finite() or value <= 0:
+            raise ValueError("amount must be a finite positive Decimal")
+        if not daily_limit.is_finite() or daily_limit <= 0:
+            raise ValueError("max_daily_spend must be a finite positive Decimal")
+        if (
+            not isinstance(max_tx_per_minute, int)
+            or isinstance(max_tx_per_minute, bool)
+            or max_tx_per_minute <= 0
+        ):
+            raise ValueError("max_tx_per_minute must be a positive integer")
+        if idempotency_key is not None and (
+            not isinstance(idempotency_key, str) or not idempotency_key.strip()
+        ):
+            raise ValueError("idempotency_key must be a non-empty string or None")
+        if not isinstance(policy_signature, str) or not policy_signature.strip():
+            raise ValueError("policy_signature must be a non-empty string")
 
         connection = self._connect()
         try:
