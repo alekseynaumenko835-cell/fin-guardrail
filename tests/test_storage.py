@@ -1586,3 +1586,52 @@ def test_sqlite_reservation_uses_one_timestamp_for_utc_day(
     assert record["id"] == reservation_id
     assert record["created_at"] == before_midnight
     assert record["utc_day"] == "2026-12-31"
+
+@pytest.mark.parametrize("amount", ["0", "-1", "NaN", "Infinity", "-Infinity"])
+def test_sqlite_store_rejects_non_positive_or_non_finite_amounts(tmp_path, amount):
+    store = SQLiteStore(tmp_path / "invalid-amount.sqlite3")
+    with pytest.raises(ValueError, match="amount must be a finite positive"):
+        store.reserve_with_id(
+            "payments", amount, None, "100", 10, "policy-v1"
+        )
+
+
+@pytest.mark.parametrize(
+    "max_daily_spend", ["0", "-1", "NaN", "Infinity", "-Infinity"]
+)
+def test_sqlite_store_rejects_invalid_daily_limits(tmp_path, max_daily_spend):
+    store = SQLiteStore(tmp_path / "invalid-daily-limit.sqlite3")
+    with pytest.raises(ValueError, match="max_daily_spend must be a finite positive"):
+        store.reserve_with_id(
+            "payments", "1", None, max_daily_spend, 10, "policy-v1"
+        )
+
+
+@pytest.mark.parametrize("rate_limit", [True, False, 0, -1, 1.5, "3"])
+def test_sqlite_store_rejects_invalid_rate_limits(tmp_path, rate_limit):
+    store = SQLiteStore(tmp_path / "invalid-rate-limit.sqlite3")
+    with pytest.raises(ValueError, match="max_tx_per_minute must be a positive integer"):
+        store.reserve_with_id(
+            "payments", "1", None, "100", rate_limit, "policy-v1"
+        )
+
+
+def test_sqlite_store_rejects_invalid_idempotency_key_and_policy_signature(tmp_path):
+    store = SQLiteStore(tmp_path / "invalid-reservation-metadata.sqlite3")
+    for key in ("", "   ", 123):
+        with pytest.raises(ValueError, match="idempotency_key"):
+            store.reserve_with_id(
+                "payments", "1", key, "100", 10, "policy-v1"
+            )
+    for signature in ("", "   ", None):
+        with pytest.raises(ValueError, match="policy_signature"):
+            store.reserve_with_id(
+                "payments", "1", None, "100", 10, signature
+            )
+
+
+def test_sqlite_store_rejects_empty_namespace_before_reserving(tmp_path):
+    store = SQLiteStore(tmp_path / "invalid-namespace.sqlite3")
+    with pytest.raises(ValueError, match="namespace must be a non-empty string"):
+        store.reserve_with_id("", "1", None, "100", 10, "policy-v1")
+
