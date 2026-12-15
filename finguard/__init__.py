@@ -1,6 +1,7 @@
 """Deterministic security guardrails for financial AI-agent tools."""
 
 import inspect
+from contextvars import ContextVar
 import json
 import threading
 import time
@@ -12,6 +13,19 @@ from typing import Callable, Dict, List, Optional, Set, Tuple
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from .storage import SecurityViolation, SQLiteStore
+
+
+_CURRENT_IDEMPOTENCY_KEY = ContextVar("finguard_idempotency_key", default=None)
+
+
+def get_current_idempotency_key():
+    """Return the idempotency key for the currently executing protected call.
+
+    Use this inside a protected function to pass the same key to an external
+    provider's idempotency mechanism. The value is context-local and is reset
+    when the protected function exits.
+    """
+    return _CURRENT_IDEMPOTENCY_KEY.get()
 
 
 class MathAuditError(SecurityViolation):
@@ -480,14 +494,45 @@ class FinGuard:
                 )
                 raise
             bound.arguments["amount"] = value
-            return bound, reservation_id
+            return bound, reservation_id, idempotency_key
 
         if inspect.iscoroutinefunction(func):
             @wraps(func)
             async def async_wrapper(*args, **kwargs):
-                bound, reservation_id = prepare_call(args, kwargs)
+                bound, reservation_id, idempotency_key = prepare_call(
+                    args, kwargs
+                )
+                token = _CURRENT_IDEMPOTENCY_KEY.set(idempotency_key)
                 try:
-                    result = await func(*bound.args, **bound.kwargs)
+                    try:
+                        result = await func(*bound.args, **bound.kwargs)
+                        if (
+                            inspect.isgenerator(result)
+                            or inspect.isasyncgen(result)
+                            or inspect.isawaitable(result)
+                        ):
+                            raise TypeError(
+                                "Protected functions must return eagerly; lazy "
+                                "generator and coroutine results are unsupported"
+                            )
+                    except BaseException:
+                        self._mark_uncertain(reservation_id)
+                        raise
+                    self._mark_committed(reservation_id)
+                    return result
+                finally:
+                    _CURRENT_IDEMPOTENCY_KEY.reset(token)
+            return async_wrapper
+
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            bound, reservation_id, idempotency_key = prepare_call(
+                args, kwargs
+            )
+            token = _CURRENT_IDEMPOTENCY_KEY.set(idempotency_key)
+            try:
+                try:
+                    result = func(*bound.args, **bound.kwargs)
                     if (
                         inspect.isgenerator(result)
                         or inspect.isasyncgen(result)
@@ -502,27 +547,8 @@ class FinGuard:
                     raise
                 self._mark_committed(reservation_id)
                 return result
-            return async_wrapper
-
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            bound, reservation_id = prepare_call(args, kwargs)
-            try:
-                result = func(*bound.args, **bound.kwargs)
-                if (
-                    inspect.isgenerator(result)
-                    or inspect.isasyncgen(result)
-                    or inspect.isawaitable(result)
-                ):
-                    raise TypeError(
-                        "Protected functions must return eagerly; lazy "
-                        "generator and coroutine results are unsupported"
-                    )
-            except BaseException:
-                self._mark_uncertain(reservation_id)
-                raise
-            self._mark_committed(reservation_id)
-            return result
+            finally:
+                _CURRENT_IDEMPOTENCY_KEY.reset(token)
         return wrapper
 
 
@@ -532,4 +558,5 @@ __all__ = [
     "AgentSecurityPolicy",
     "FinGuard",
     "SQLiteStore",
+    "get_current_idempotency_key",
 ]
