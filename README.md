@@ -80,7 +80,7 @@ A repeated active idempotency key is rejected. FinGuard consumes the optional `i
 
 ## Persistent state with SQLite
 
-Version 0.3.0 adds an optional SQLite store. By default, FinGuard remains in-memory; pass a file-backed `SQLiteStore` to persist reservations and coordinate processes on the same host.
+Version 0.3.0 adds an optional SQLite store. By default, reservation state is local to each `FinGuard` instance; pass a file-backed `SQLiteStore` to persist reservations and coordinate processes on the same host.
 
 ~~~python
 from decimal import Decimal
@@ -168,7 +168,7 @@ The adapter currently accepts Pydantic-backed `StructuredTool` instances with na
 | Idempotency key | Rejects a key already reserved in the selected store namespace |
 | Decimal math audit | Compares a claimed amount with an independently supplied expected result |
 
-Amounts are parsed as `Decimal`; zero, negative, NaN, and infinite transaction amounts are rejected.
+Amounts are interpreted as USD because policy limits are denominated in USD. FinGuard does not receive or validate a currency code and does not perform conversion; convert amounts to USD using trusted application logic before calling a protected tool. Amounts are parsed as `Decimal`; zero, negative, NaN, and infinite transaction amounts are rejected.
 
 ### Deterministic math audit
 
@@ -274,7 +274,7 @@ Event retention is separate from reservation-history retention. Pruning events d
 
 FinGuard is a guardrail library, not a complete payment-security platform.
 
-- Without `SQLiteStore`, budget, velocity, and idempotency state are process-local and lost on restart.
+- Without `SQLiteStore`, budget, velocity, and idempotency state are local to one `FinGuard` instance. Separate instances do not share state, even in the same process; use one instance per budget or use a shared SQLite store.
 - With `SQLiteStore`, reservations persist and coordinate processes sharing the same local database file.
 - SQLite is single-host only; use a different shared-state backend for multi-machine deployments.
 - The daily budget rolls over at the UTC calendar-day boundary.
@@ -309,7 +309,7 @@ The GitHub Actions test workflow runs the test suite on Python 3.9–3.13.
 
 - [x] Decimal-based math audit
 - [x] Recipient allowlisting and transaction limits
-- [x] In-process daily budget and velocity reservations
+- [x] Instance-local daily budget and velocity reservations
 - [x] Idempotency-key checks
 - [x] Reservation lifecycle states and manual reconciliation
 - [x] Explicit SQLite history pruning with permanent idempotency tombstones
