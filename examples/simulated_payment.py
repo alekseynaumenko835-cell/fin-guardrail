@@ -24,7 +24,7 @@ def main():
 
     policy = AgentSecurityPolicy(
         max_single_tx_usd=Decimal("75.00"),
-        max_daily_spend_usd=Decimal("100.00"),
+        max_daily_spend_usd=Decimal("50.00"),
         max_tx_per_minute=5,
         approved_recipients=("approved_vendor",),
     )
@@ -56,7 +56,7 @@ def main():
             ),
             (
                 "Daily budget exceeded",
-                ("approved_vendor", Decimal("80.00")),
+                ("approved_vendor", Decimal("30.00")),
                 {"idempotency_key": "invoice-demo-002"},
             ),
             (
