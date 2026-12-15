@@ -469,12 +469,16 @@ def test_sqlite_compaction_reclaims_pruned_history_and_keeps_live_state(tmp_path
         """
         INSERT INTO reservations
             (namespace, amount, created_at, utc_day, idempotency_key, status)
-        VALUES (?, ?, ?, ?, NULL, 'committed')
+        VALUES (?, ?, ?, ?, NULL, 'pending')
         """,
         [
             ("maintenance", "1", old_time, old_day)
             for _ in range(5000)
         ],
+    )
+    connection.execute(
+        "UPDATE reservations SET status = 'committed' "
+        "WHERE namespace = 'maintenance' AND status = 'pending'"
     )
     connection.commit()
     connection.close()
@@ -1026,6 +1030,17 @@ def test_sqlite_triggers_reject_direct_sql_reservation_state_bypasses(tmp_path):
                 "UPDATE reservations SET status = 'pending' "
                 "WHERE namespace = ? AND id = ?",
                 ("payments", record["id"]),
+            )
+        with pytest.raises(
+            sqlite3.IntegrityError,
+            match="new reservations must start pending",
+        ):
+            connection.execute(
+                """
+                INSERT INTO reservations
+                    (namespace, amount, created_at, utc_day, status)
+                VALUES ('payments', '1', 1.0, '2026-01-01', 'committed')
+                """
             )
         with pytest.raises(sqlite3.IntegrityError, match="invalid reservation status"):
             connection.execute(
