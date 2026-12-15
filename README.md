@@ -300,7 +300,7 @@ guard.reconcile(reservation["id"], outcome="succeeded")
 # guard.reconcile(reservation["id"], outcome="not_executed")
 ```
 
-A process crash may leave a `pending` reservation. It is intentionally treated as a budget hold until reviewed. Reconciliation does not contact a payment provider and does not prove settlement; it records the operator's decision. Keep provider-side idempotency and transaction history as the source of truth.
+A process crash may leave a `pending` reservation. It is intentionally treated as a budget hold until reviewed. Reconciliation does not contact a payment provider and does not prove settlement; it records the operator's decision. Keep provider-side idempotency and transaction history as the source of truth. Repeating the same terminal reconciliation (`succeeded` after `succeeded`, or `not_executed` after `not_executed`) is an idempotent no-op; attempting to switch between those outcomes is rejected.
 
 ### Safe history retention
 
