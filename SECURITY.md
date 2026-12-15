@@ -51,4 +51,6 @@ The repository includes a regression test that deliberately invokes the original
 
 FinGuard does not independently verify identity, provider authorization, payment settlement, or whether an external operation succeeded. Exceptions and timeouts can leave reservations uncertain; process crashes can leave them pending. Review provider-side transaction records before reconciling such reservations.
 
+A protected function must await the provider operation and return only after that operation has reached the outcome the application intends to record. Do not launch a payment in a detached/background task and then return from the protected function: FinGuard commits the reservation when the wrapper returns and cannot track side effects that continue afterward. If background execution is needed, use a separate durable job workflow with its own reservation, provider idempotency key, and reconciliation process.
+
 Do not use FinGuard as the sole security control for real-money operations. Retain provider-side controls, independent authorization, reconciliation, and human approval where appropriate.
