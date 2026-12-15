@@ -204,9 +204,7 @@ if __name__ == "__main__":
             assert blocked.is_error
 
     asyncio.run(exercise_client())
-    assert marker.read_text(encoding="utf-8").splitlines() == [
-        "called", "slow-started", "slow-finished"
-    ]
+    assert marker.read_text(encoding="utf-8").splitlines() == ["called"]
 
 
 def test_streamable_http_client_round_trip_and_server_disconnect(tmp_path):
@@ -371,4 +369,6 @@ if __name__ == "__main__":
                 process.wait(timeout=5)
 
     asyncio.run(exercise_http())
-    assert marker.read_text(encoding="utf-8").splitlines() == ["called"]
+    assert marker.read_text(encoding="utf-8").splitlines() == [
+        "called", "slow-started", "slow-finished"
+    ]
