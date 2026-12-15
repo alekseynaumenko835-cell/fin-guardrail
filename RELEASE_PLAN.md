@@ -2,7 +2,7 @@
 
 Living checklist for the hardening release after 0.3.0.
 
-> **Status (2026-12-15): PR #4 MERGED; POST-MERGE CI GREEN; AWAITING RELEASE APPROVAL.** The 0.4.0 candidate is merged into `main` at `b7a163e4cda5535c28ffa1d07d0dcc8198ea47d7`. Post-merge workflow `49476715267` completed successfully with 12/12 jobs. Package metadata is `0.4.0`; candidate wheel and sdist passed archive inspection and clean installation before merge. No 0.4.0 tag, GitHub Release, or PyPI publication has been created.
+> **Status (2026-12-15): MERGED CANDIDATE VERIFIED; AWAITING RELEASE APPROVAL.** PR #4 is merged. Current `main` is `992304fed4871be3bf53eb4fbf435b3b90178961`; workflow `49477161154` completed successfully with 12/12 jobs. Package metadata is `0.4.0`; the wheel and sdist passed archive inspection and clean installation in CI. No `v0.4.0` tag, GitHub Release, or PyPI publication has been created.
 
 ## Release dashboard
 
@@ -12,7 +12,7 @@ Living checklist for the hardening release after 0.3.0.
 | SQLite persistence and recovery | Provider-path audit and failure-boundary tests completed; recovery docs reviewed | Separate approval for release |
 | Agent integrations | LangChain/MCP adapter boundaries reviewed; pinned compatibility matrix green | Separate approval for release |
 | Audit and operations | CLI, read-only doctor, retention, compaction, backup/restore and reconciliation reviewed | Separate approval for release |
-| CI and packaging | Post-merge workflow `49476715267` on `main` commit `b7a163e4cda5535c28ffa1d07d0dcc8198ea47d7` passed 12/12 jobs. Candidate packaging checks inspected the wheel (12 entries) and sdist (30 entries), installed both separately in clean environments, and verified `fin-guardrail 0.4.0` metadata and `finguard` import. | Any further code change requires fresh CI |
+| CI and packaging | Latest `main` workflow `49477161154` on `992304fed4871be3bf53eb4fbf435b3b90178961` passed 12/12 jobs. Packaging checks inspected the wheel (12 entries) and sdist (30 entries), installed both separately in clean environments, and verified `fin-guardrail 0.4.0` metadata and `finguard` import. | Any further code change requires fresh CI |
 | Versioning and publication | Changelog draft and 0.4.0 candidate metadata/artifacts verified; no tag or PyPI publish. PyPI workflow now requires manual dispatch with an exact tag and checks tag/package-version equality. | Separate explicit approval for GitHub Release/tag and PyPI publication |
 
 ## 1. Completed on the release-candidate branch
