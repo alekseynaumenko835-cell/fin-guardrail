@@ -98,13 +98,33 @@ def _doctor(path):
             "namespace_policies", "reservations", "idempotency_keys", "audit_events"
         }
         missing = sorted(required - tables)
+        triggers = {
+            row[0]: row[1] or ""
+            for row in connection.execute(
+                "SELECT name, sql FROM sqlite_master WHERE type = 'trigger'"
+            )
+        }
+        required_triggers = SQLiteStore.REQUIRED_TRIGGER_FRAGMENTS
+        missing_triggers = sorted(set(required_triggers) - set(triggers))
+        invalid_triggers = sorted(
+            name
+            for name, fragments in required_triggers.items()
+            if name in triggers
+            and not all(
+                fragment in triggers[name] for fragment in fragments
+            )
+        )
+        triggers_valid = not missing_triggers and not invalid_triggers
         return {
             "database": str(path),
             "sqlite_version": sqlite3.sqlite_version,
             "integrity_check": integrity,
             "required_tables_present": not missing,
             "missing_tables": missing,
-            "ok": integrity == "ok" and not missing,
+            "required_triggers_valid": triggers_valid,
+            "missing_triggers": missing_triggers,
+            "invalid_triggers": invalid_triggers,
+            "ok": integrity == "ok" and not missing and triggers_valid,
         }
     except sqlite3.Error as exc:
         return {
