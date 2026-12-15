@@ -118,7 +118,7 @@ finguard doctor --db ./var/finguard.sqlite3
 finguard reconcile --db ./var/finguard.sqlite3 --namespace payments 42 --outcome succeeded
 ```
 
-The CLI never prints raw idempotency keys. `doctor` opens the database read-only, checks SQLite integrity and required tables, and does not create a missing database. Reconciliation is an explicit operator action: use `succeeded` only after confirming execution, and `not_executed` only after confirming that the external operation did not happen. The CLI does not contact a payment provider or determine the external outcome.
+The CLI never prints raw idempotency keys. `doctor` opens the database read-only, checks SQLite integrity, required tables, and the expected reservation lifecycle triggers, and does not create a missing database. It reports missing or replaced triggers instead of silently repairing them. Reconciliation is an explicit operator action: use `succeeded` only after confirming execution, and `not_executed` only after confirming that the external operation did not happen. The CLI does not contact a payment provider or determine the external outcome.
 
 ## Persistent state with SQLite
 
