@@ -372,9 +372,19 @@ class SQLiteStore:
         try:
             connection.execute("BEGIN IMMEDIATE")
             previous = connection.execute(
-                "SELECT status FROM reservations WHERE namespace = ? AND id = ?",
+                """
+                SELECT id, amount, created_at, utc_day, idempotency_key, status
+                FROM reservations WHERE namespace = ? AND id = ?
+                """,
                 (namespace, reservation_id),
             ).fetchone()
+            if previous is not None and previous[5] == status and status in (
+                "committed", "released"
+            ):
+                # A repeated identical reconciliation is idempotent: do not
+                # change budget/key state or append a duplicate audit event.
+                connection.commit()
+                return self._reservation_dict(previous)
             cursor = connection.execute(
                 """
                 UPDATE reservations SET status = ?
