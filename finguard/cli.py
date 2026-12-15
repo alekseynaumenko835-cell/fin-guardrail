@@ -7,7 +7,7 @@ import sys
 from decimal import Decimal
 from pathlib import Path
 
-from .storage import SQLiteStore
+from .storage import SecurityViolation, SQLiteStore
 
 
 def _parser():
@@ -118,12 +118,16 @@ def main(argv=None):
 
     if args.command == "reconcile":
         target = "committed" if args.outcome == "succeeded" else "released"
-        record = store.set_status(
-            args.namespace,
-            args.reservation_id,
-            target,
-            ("pending", "uncertain"),
-        )
+        try:
+            record = store.set_status(
+                args.namespace,
+                args.reservation_id,
+                target,
+                ("pending", "uncertain"),
+            )
+        except SecurityViolation as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
         _print_json({
             "reservation_id": record["id"],
             "status": record["status"],
