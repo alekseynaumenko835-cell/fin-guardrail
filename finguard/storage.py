@@ -148,9 +148,9 @@ class SQLiteStore:
                 """
                 CREATE TRIGGER IF NOT EXISTS trg_reservations_valid_status_insert
                 BEFORE INSERT ON reservations
-                WHEN NEW.status NOT IN ('pending', 'committed', 'uncertain', 'released')
+                WHEN NEW.status != 'pending'
                 BEGIN
-                    SELECT RAISE(ABORT, 'invalid reservation status');
+                    SELECT RAISE(ABORT, 'new reservations must start pending');
                 END
                 """
             )
