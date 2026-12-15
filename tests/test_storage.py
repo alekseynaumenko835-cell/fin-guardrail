@@ -580,3 +580,42 @@ def test_sqlite_idempotency_is_atomic_across_processes(tmp_path):
     assert len(records) == 1
     assert records[0]["status"] == "committed"
     assert guard.daily_spent == Decimal("10")
+
+
+
+def test_sqlite_recovers_pending_hold_after_real_process_crash(tmp_path):
+    import subprocess
+    import sys
+
+    path = str(tmp_path / "hard-crash.sqlite3")
+    script = """
+import os
+import sys
+from decimal import Decimal
+from finguard import SQLiteStore
+
+store = SQLiteStore(sys.argv[1])
+store.reserve_with_id(
+    "crash-recovery", Decimal("17.25"), "crashed-payment",
+    Decimal("50"), 10, "policy-v1"
+)
+os._exit(23)
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script, path],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 23
+
+    recovered = FinGuard(
+        make_policy(daily="50"),
+        store=SQLiteStore(path),
+        namespace="crash-recovery",
+    )
+    records = recovered.list_reservations(status="pending")
+    assert len(records) == 1
+    assert records[0]["amount"] == Decimal("17.25")
+    assert records[0]["idempotency_key"] == "crashed-payment"
+    assert recovered.daily_spent == Decimal("17.25")
