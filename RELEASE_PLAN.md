@@ -44,6 +44,7 @@ These changes are in PR #4, not in the published 0.3.0 package.
 - [x] Align in-memory reservation timestamps and UTC-day accounting to one wall-clock reading; refresh the in-memory daily counter after UTC midnight, with regression tests.
 - [x] Preserve 0.3.x SQLite policy-signature compatibility when canonicalizing approved-recipient order; equivalent legacy signatures are upgraded transactionally and covered by a regression test.
 - [x] Cover provider-confirmed success followed by local commit-storage failure both before and after the committed state is persisted; verify the reservation remains held and duplicate retry is blocked until operator reconciliation.
+- [x] Roll back in-memory reservation, spend accounting, active idempotency key and creation-event bookkeeping when the reservation audit event fails; verify provider is not called and a later retry succeeds.
 
 ## 2. Verification evidence
 
