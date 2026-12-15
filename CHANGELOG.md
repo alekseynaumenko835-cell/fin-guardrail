@@ -38,9 +38,9 @@ This section describes changes on the 0.4.0 release-candidate branch. It is not 
 
 ### Compatibility
 
-- The base package supports Python 3.9 and newer.
+- The base package supports Python 3.9 and newer with Pydantic v2 (`pydantic>=2.0.0,<3.0.0`); Pydantic v3 is not yet supported.
 - The MCP integration requires Python 3.11 or newer and the official MCP SDK v2.
-- LangChain integration is optional and supports `langchain-core>=0.3.0,<2.0.0`; Python-version constraints select the newest compatible SDK release.
+- LangChain integration is optional and supports `langchain-core>=0.3.0,<2.0.0`; CI explicitly checks the 0.3.0 and 1.9.5 lines on Python 3.11 and 3.13.
 - Existing SQLite reservations are migrated as committed to preserve previously accounted spend.
 
 [Unreleased]: https://github.com/alekseynaumenko835-cell/fin-guardrail/compare/main...hardening/0.4.0-core-audit
