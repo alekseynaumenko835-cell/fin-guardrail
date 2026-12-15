@@ -1376,16 +1376,6 @@ def test_sqlite_store_rejects_unknown_persisted_reservation_status(tmp_path):
     assert status == "mystery"
 
 
-@pytest.mark.parametrize(
-    "table,definition",
-    [
-        ("namespace_policies", "namespace TEXT PRIMARY KEY"),
-        ("reservations", "id INTEGER PRIMARY KEY, namespace TEXT"),
-        ("idempotency_keys", "namespace TEXT PRIMARY KEY"),
-        ("audit_events", "id INTEGER PRIMARY KEY, namespace TEXT"),
-    ],
-)
-
 def test_sqlite_store_rejects_null_persisted_reservation_status(tmp_path):
     import sqlite3
 
@@ -1462,6 +1452,15 @@ def test_sqlite_status_triggers_reject_null_on_nullable_schema(tmp_path):
     finally:
         connection.close()
 
+@pytest.mark.parametrize(
+    "table,definition",
+    [
+        ("namespace_policies", "namespace TEXT PRIMARY KEY"),
+        ("reservations", "id INTEGER PRIMARY KEY, namespace TEXT"),
+        ("idempotency_keys", "namespace TEXT PRIMARY KEY"),
+        ("audit_events", "id INTEGER PRIMARY KEY, namespace TEXT"),
+    ],
+)
 def test_sqlite_store_rejects_partial_schemas_transactionally(
     tmp_path, table, definition
 ):
