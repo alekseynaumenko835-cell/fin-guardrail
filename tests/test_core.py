@@ -1,6 +1,6 @@
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
-import asyncio
 
 import pytest
 from pydantic import ValidationError
