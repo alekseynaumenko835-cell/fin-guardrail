@@ -865,7 +865,8 @@ def test_legacy_sqlite_migration_is_repeatable_and_preserves_key_tombstones(tmp_
     )
     connection.execute(
         """
-        INSERT INTO reservations(namespace, amount, created_at, utc_day, idempotency_key)
+        INSERT INTO reservations
+            (namespace, amount, created_at, utc_day, idempotency_key)
         VALUES (?, ?, ?, ?, ?)
         """,
         ("legacy-repeat", "9.25", time.time(),
