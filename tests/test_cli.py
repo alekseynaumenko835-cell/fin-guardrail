@@ -1,6 +1,8 @@
 import json
 import sqlite3
 
+import pytest
+
 from finguard.cli import main
 from finguard.storage import SQLiteStore
 
@@ -95,3 +97,34 @@ def test_cli_doctor_reports_corrupt_database_schema(tmp_path, capsys):
     result = json.loads(capsys.readouterr().out)
     assert result["ok"] is False
     assert "reservations" in result["missing_tables"]
+
+
+@pytest.mark.parametrize("limit", ["0", "-1", "1001", "1.5", "nope"])
+def test_cli_rejects_invalid_limits_before_opening_database(limit, tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        main([
+            "events", "--db", str(tmp_path / "not-created.sqlite3"),
+            "--limit", limit,
+        ])
+    assert exc.value.code == 2
+    assert not (tmp_path / "not-created.sqlite3").exists()
+
+
+def test_cli_rejects_blank_namespace_before_opening_database(tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        main([
+            "reservations", "--db", str(tmp_path / "not-created.sqlite3"),
+            "--namespace", "   ",
+        ])
+    assert exc.value.code == 2
+    assert not (tmp_path / "not-created.sqlite3").exists()
+
+
+def test_cli_reports_database_operation_errors_cleanly(tmp_path, capsys):
+    path = tmp_path / "ledger.sqlite3"
+    _make_db(path)
+    path.unlink()
+    path.mkdir()
+
+    assert main(["events", "--db", str(path)]) == 1
+    assert "database operation failed" in capsys.readouterr().err
