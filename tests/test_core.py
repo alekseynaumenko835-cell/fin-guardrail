@@ -318,6 +318,60 @@ def test_successful_call_marks_reservation_committed():
     assert records[0]["amount"] == Decimal("10")
 
 
+@pytest.mark.parametrize(
+    "failure_timing,expected_status",
+    [("before_commit", "pending"), ("after_commit", "committed")],
+)
+def test_provider_success_with_commit_storage_error_keeps_retry_blocked(
+    tmp_path, monkeypatch, failure_timing, expected_status
+):
+    store = SQLiteStore(tmp_path / ("commit-error-%s.sqlite3" % failure_timing))
+    policy = AgentSecurityPolicy(
+        max_single_tx_usd=Decimal("100"),
+        max_daily_spend_usd=Decimal("150"),
+        max_tx_per_minute=100,
+        approved_recipients=("vendor",),
+    )
+    guard = FinGuard(policy, store=store, namespace="commit-error")
+    provider_calls = []
+
+    @guard.protect
+    def pay(recipient, amount):
+        provider_calls.append("provider-accepted")
+        return "provider-success"
+
+    original_set_status = store.set_status
+
+    def fail_commit(namespace, reservation_id, status):
+        if status == "committed":
+            if failure_timing == "after_commit":
+                original_set_status(namespace, reservation_id, status)
+            raise OSError("simulated local commit storage error")
+        return original_set_status(namespace, reservation_id, status)
+
+    monkeypatch.setattr(store, "set_status", fail_commit)
+
+    with pytest.raises(SecurityViolation, match="could not be marked committed"):
+        pay("vendor", Decimal("10"), idempotency_key="commit-error-key")
+
+    record = guard.list_reservations()[0]
+    assert record["status"] == expected_status
+    assert provider_calls == ["provider-accepted"]
+    assert guard.daily_spent == Decimal("10")
+
+    # Whether the local commit failed before or after its durable write, the
+    # original key must prevent a second provider call until reconciliation.
+    with pytest.raises(SecurityViolation) as duplicate:
+        pay("vendor", Decimal("10"), idempotency_key="commit-error-key")
+    assert duplicate.value.code == "duplicate_idempotency_key"
+    assert provider_calls == ["provider-accepted"]
+
+    # A provider-confirmed success can safely resolve either observed state.
+    resolved = guard.reconcile(record["id"], outcome="succeeded")
+    assert resolved["status"] == "committed"
+    assert guard.daily_spent == Decimal("10")
+
+
 def test_successful_commit_does_not_depend_on_budget_refresh(tmp_path, monkeypatch):
     store = SQLiteStore(tmp_path / "commit-refresh.sqlite3")
     policy = AgentSecurityPolicy(
