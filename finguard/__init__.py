@@ -73,7 +73,9 @@ class FinGuard:
         self._utc_day = datetime.now(timezone.utc).date()
         self._idempotency_keys: Set[str] = set()
         self._memory_reservations: Dict[int, dict] = {}
+        self._memory_events: List[dict] = []
         self._next_reservation_id = 1
+        self._next_event_id = 1
         self._lock = threading.RLock()
 
     @staticmethod
@@ -103,6 +105,72 @@ class FinGuard:
                 % (expected, claimed)
             )
         return expected
+
+    def _record_event(self, event_type, outcome, reason_code=None,
+                      reservation_id=None):
+        """Record minimal structured audit metadata; never store raw inputs."""
+        if self.store is not None:
+            return self.store.record_event(
+                self.namespace, event_type, outcome, reason_code, reservation_id
+            )
+        with self._lock:
+            event = {
+                "id": self._next_event_id,
+                "created_at": time.time(),
+                "event_type": event_type,
+                "outcome": outcome,
+                "reason_code": reason_code,
+                "reservation_id": reservation_id,
+            }
+            self._next_event_id += 1
+            self._memory_events.append(event)
+            return event["id"]
+
+    def _record_event_best_effort(self, event_type, outcome, reason_code=None):
+        # A logging failure must never replace the original policy exception.
+        try:
+            self._record_event(event_type, outcome, reason_code)
+        except Exception:
+            pass
+
+    @staticmethod
+    def _decision_reason_code(exc):
+        message = str(exc).lower()
+        if "unauthorized recipient" in message:
+            return "recipient_not_allowed"
+        if "single transaction limit" in message:
+            return "transaction_limit_exceeded"
+        if "daily spending limit" in message:
+            return "daily_budget_exceeded"
+        if "rate limit" in message:
+            return "velocity_limit_exceeded"
+        if "duplicate idempotency_key" in message:
+            return "duplicate_idempotency_key"
+        if "policy mismatch" in message:
+            return "policy_mismatch"
+        if "idempotency_key" in message:
+            return "invalid_idempotency_key"
+        if "recipient" in message:
+            return "invalid_recipient"
+        if "amount" in message:
+            return "invalid_amount"
+        return "security_policy_rejected"
+
+    def list_events(self, event_type=None, outcome=None, limit=100):
+        """List newest audit events for this namespace (maximum 1000)."""
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
+            raise ValueError("limit must be an integer between 1 and 1000")
+        if self.store is not None:
+            return self.store.list_events(
+                self.namespace, event_type=event_type, outcome=outcome, limit=limit
+            )
+        with self._lock:
+            events = list(reversed(self._memory_events))
+            if event_type is not None:
+                events = [item for item in events if item["event_type"] == event_type]
+            if outcome is not None:
+                events = [item for item in events if item["outcome"] == outcome]
+            return [dict(item) for item in events[:limit]]
 
     def _reserve(self, recipient: str, amount,
                  idempotency_key: Optional[str]):
@@ -171,6 +239,9 @@ class FinGuard:
             self.tx_timestamps.append(now)
             if key is not None:
                 self._idempotency_keys.add(key)
+        self._record_event(
+            "reservation.created", "allowed", reservation_id=reservation_id
+        )
         return reservation_id, value
 
     def _set_reservation_status(self, reservation_id, status, allowed_from):
@@ -189,6 +260,19 @@ class FinGuard:
                 )
             old_status = record["status"]
             record["status"] = status
+            self._memory_events.append({
+                "id": self._next_event_id,
+                "created_at": time.time(),
+                "event_type": "reservation.status_changed",
+                "outcome": status,
+                "reason_code": (
+                    "wrapped_call_raised" if status == "uncertain"
+                    else "wrapped_call_returned" if status == "committed" and old_status == "pending"
+                    else "operator_reconciliation"
+                ),
+                "reservation_id": reservation_id,
+            })
+            self._next_event_id += 1
             if status == "released":
                 if record["utc_day"] == datetime.now(timezone.utc).date().isoformat():
                     self.daily_spent -= record["amount"]
@@ -300,9 +384,16 @@ class FinGuard:
             bound = signature.bind(*args, **call_kwargs)
             recipient = bound.arguments["recipient"]
             amount = bound.arguments["amount"]
-            reservation_id, value = self._reserve(
-                recipient, amount, idempotency_key
-            )
+            try:
+                reservation_id, value = self._reserve(
+                    recipient, amount, idempotency_key
+                )
+            except SecurityViolation as exc:
+                self._record_event_best_effort(
+                    "decision.blocked", "blocked",
+                    self._decision_reason_code(exc),
+                )
+                raise
             bound.arguments["amount"] = value
             return bound, reservation_id
 
