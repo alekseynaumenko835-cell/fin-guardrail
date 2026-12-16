@@ -46,7 +46,7 @@ def build_server():
         marker = os.environ.get("FINGUARDRAIL_MCP_DEMO_MARKER")
         if marker:
             with Path(marker).open("a", encoding="utf-8") as stream:
-                stream.write("called\\n")
+                stream.write("called\n")
         request_key = get_current_idempotency_key()
         return (
             f"SIMULATED payment accepted: {amount:.2f} USD to {recipient}; "
