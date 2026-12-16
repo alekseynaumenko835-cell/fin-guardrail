@@ -25,6 +25,12 @@ FinGuardrail remains a local-first Python policy-enforcement library for financi
 - [x] Verify that rejected calls never invoke the simulated provider function.
 - [x] Keep optional dependencies optional; base installation must not require MCP or LangChain.
 
+### P1 — Audit usability
+
+- [x] Add reservation-ID filtering to the Python audit API, SQLite query, and CLI.
+- [x] Preserve existing positional arguments and validate reservation IDs.
+- [x] Add in-memory, SQLite, and CLI regression tests.
+
 ### P1 — Release quality
 
 - [ ] Run the full Python-version and optional-integration test matrix.
