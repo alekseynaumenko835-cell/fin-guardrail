@@ -23,6 +23,8 @@ def test_mcp_simulated_payment_example_runs_end_to_end():
     )
 
     assert result.returncode == 0, result.stderr
+    assert "Protected tool schema: PASS" in result.stdout
     assert "Allowed request: PASS" in result.stdout
     assert "Unapproved recipient rejected: PASS" in result.stdout
     assert "Duplicate idempotency key rejected: PASS" in result.stdout
+    assert "Simulated provider called only once: PASS" in result.stdout
