@@ -12,7 +12,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/alekseynaumenko835-cell/fin-guardrail?style=social)](https://github.com/alekseynaumenko835-cell/fin-guardrail/stargazers)
 
-[Quickstart](#quickstart) · [Runnable demo](examples/simulated_payment.py) · [Integrations](#langchain-integration) · [Security model](#important-limitations) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
+[Quickstart](#quickstart) · [Runnable demo](examples/simulated_payment.py) · [MCP demo](examples/mcp_simulated_payment.py) · [Integrations](#langchain-integration) · [Security model](#important-limitations) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
 
 </div>
 
@@ -310,6 +310,19 @@ if __name__ == "__main__":
 The MCP input schema includes an optional `idempotency_key`; FinGuardrail consumes it and does not forward it to the original function. Both synchronous and asynchronous tools are supported. The adapter requires named `recipient` and `amount` parameters and the official `mcp` SDK v2 `MCPServer` API.
 
 **Scope matters:** this protects calls routed through the registered MCP tool. It does not intercept other server routes, direct calls to the original function, other MCP servers, or direct provider access. Keep unprotected function references and provider clients private; retain provider-side authorization and idempotency. This is a tool-registration integration, not a sandbox or a complete MCP server firewall.
+
+
+### Run the end-to-end MCP demo
+
+The repository also includes a runnable MCP client/server round trip. It starts a local stdio server as a child process and checks one allowed request, one unapproved recipient, and one duplicate idempotency key:
+
+```bash
+pip install "fin-guardrail[mcp]"
+python examples/mcp_simulated_payment.py
+```
+
+All actions are simulated. The example does not connect to a payment provider or move money. It is an integration demonstration, not a production payment service. The example and its test require Python 3.11+ and the official MCP Python SDK v2.
+
 
 ## What it checks
 
