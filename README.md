@@ -20,11 +20,24 @@
 
 ## Why FinGuardrail?
 
-AI agents can call tools, but an LLM should not be the final authority on whether a financial action is allowed.
+An AI agent may decide that it should send money, issue a refund, or pay a vendor. The model's decision is not an authorization decision.
 
-FinGuardrail is a small Python guard layer that checks a proposed operation **in ordinary application code, before the wrapped tool executes**. It applies explicit policy rules to recipients, transaction amounts, spending budgets, request velocity, duplicate request keys, and arithmetic claims.
+**FinGuardrail adds a deterministic policy check between the agent and the tool that performs the operation.** Your application defines the rules; FinGuardrail checks the proposed call before the wrapped function runs.
 
-It is designed to complement your existing agent, payment provider, and authorization system—not replace them.
+This is useful when you are building:
+- **Financial AI agents** that can initiate payments, refunds, or vendor payouts.
+- **Agent tool integrations** where recipient, amount, budget, or request-frequency limits must be enforced in application code.
+- **Local prototypes and services** that need persistent, same-host reservation state and an inspectable decision history.
+
+### What it adds
+
+- Recipient allowlists and per-transaction limits.
+- Daily budget reservations and request-velocity limits.
+- Idempotency-key checks to reject duplicate active requests.
+- SQLite-backed reservations and structured audit events.
+- Optional adapters for LangChain tools and MCP server tools.
+
+FinGuardrail is a **policy guardrail, not a payment processor or a complete security boundary**. It does not authenticate users, approve transactions with a provider, guarantee exactly-once execution across network failures, or replace provider-side authorization and idempotency. Keep those controls in place.
 
 ## How it works
 
