@@ -12,18 +12,18 @@ FinGuardrail remains a local-first Python policy-enforcement library for financi
 
 ### P0 — MCP integration that developers can run
 
-- [ ] Add a complete, self-contained MCP server/client example using the official MCP Python SDK.
-- [ ] Use a simulated financial action only; no broker, payment provider, live trade, or real money.
-- [ ] Demonstrate an allowed call, a policy-rejected call, and duplicate idempotency-key rejection.
-- [ ] Show the protected tool schema and explain that only calls routed through the registered protected tool are covered.
-- [ ] Document installation and exact run commands.
+- [x] Add a complete, self-contained MCP server/client example using the official MCP Python SDK.
+- [x] Use a simulated financial action only; no broker, payment provider, live trade, or real money.
+- [x] Demonstrate an allowed call, a policy-rejected call, and duplicate idempotency-key rejection.
+- [x] Show the protected tool schema and explain that only calls routed through the registered protected tool are covered.
+- [x] Document installation and exact run commands.
 
 ### P0 — Integration correctness
 
 - [ ] Review the MCP adapter against the currently supported MCP SDK range.
-- [ ] Add regression tests for schema generation, sync/async tools, and failure behavior where gaps are found.
-- [ ] Verify that rejected calls never invoke the simulated provider function.
-- [ ] Keep optional dependencies optional; base installation must not require MCP or LangChain.
+- [x] Add regression coverage for schema generation and end-to-end failure behavior; existing tests cover sync/async tools.
+- [x] Verify that rejected calls never invoke the simulated provider function.
+- [x] Keep optional dependencies optional; base installation must not require MCP or LangChain.
 
 ### P1 — Release quality
 
