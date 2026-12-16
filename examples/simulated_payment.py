@@ -18,6 +18,7 @@ from finguardrail import (
 
 
 def main():
+    print("FinGuardrail local demo — simulated payments only; no real provider or money.")
     provider_calls = []
 
     def simulated_provider_payment(recipient, amount):
@@ -77,8 +78,8 @@ def main():
             ),
         ]
 
-        for label, args, kwargs in scenarios:
-            print("\n2) " + label)
+        for scenario_number, (label, args, kwargs) in enumerate(scenarios, start=1):
+            print("\n2.{} {}".format(scenario_number, label))
             try:
                 send_payment(*args, **kwargs)
                 print("   unexpected: operation was allowed")
