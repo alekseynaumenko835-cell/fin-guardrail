@@ -26,6 +26,18 @@ def _bounded_limit(value):
     return limit
 
 
+def _positive_id(value):
+    try:
+        reservation_id = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            "reservation ID must be an integer"
+        ) from exc
+    if reservation_id <= 0:
+        raise argparse.ArgumentTypeError("reservation ID must be positive")
+    return reservation_id
+
+
 def _parser():
     parser = argparse.ArgumentParser(
         prog="fin-guardrail",
@@ -52,6 +64,7 @@ def _parser():
     events.add_argument("--event-type", default=None)
     events.add_argument("--outcome", default=None)
     events.add_argument("--reason-code", default=None)
+    events.add_argument("--reservation-id", type=_positive_id, default=None)
     events.add_argument("--limit", type=_bounded_limit, default=100)
 
     reconcile = commands.choices["reconcile"]
@@ -277,6 +290,7 @@ def main(argv=None):
                 event_type=args.event_type,
                 outcome=args.outcome,
                 reason_code=args.reason_code,
+                reservation_id=args.reservation_id,
                 limit=args.limit,
             )
             _print_json(records)
