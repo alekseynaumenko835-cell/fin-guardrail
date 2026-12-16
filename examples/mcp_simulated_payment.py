@@ -8,6 +8,7 @@ No real provider is contacted and no money is moved.
 import asyncio
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -16,8 +17,11 @@ def build_server():
 
     from mcp.server import MCPServer
 
-    from finguardrail import AgentSecurityPolicy, FinGuardrail
-    from finguardrail import get_current_idempotency_key
+    from finguardrail import (
+        AgentSecurityPolicy,
+        FinGuardrail,
+        get_current_idempotency_key,
+    )
     from finguardrail.integrations.mcp import protect_mcp_tool
 
     server = MCPServer("FinGuardrail simulated payment demo", log_level="ERROR")
@@ -37,8 +41,12 @@ def build_server():
         description="Simulate a payment to an allowlisted recipient. No money moves.",
     )
     def send_simulated_payment(recipient: str, amount: float) -> str:
-        # This is the simulated provider boundary. Never print to stdout here:
-        # stdout is used by the MCP stdio transport.
+        # This file append represents the simulated provider side effect.
+        # Never print to stdout: it is used by the MCP stdio transport.
+        marker = os.environ.get("FINGUARDRAIL_MCP_DEMO_MARKER")
+        if marker:
+            with Path(marker).open("a", encoding="utf-8") as stream:
+                stream.write("called\\n")
         request_key = get_current_idempotency_key()
         return (
             f"SIMULATED payment accepted: {amount:.2f} USD to {recipient}; "
@@ -61,52 +69,82 @@ async def run_client():
         else project_root
     )
 
-    parameters = StdioServerParameters(
-        command=sys.executable,
-        args=[script, "--server"],
-        env=child_env,
+    with tempfile.TemporaryDirectory(prefix="finguardrail-mcp-demo-") as temp_dir:
+        marker = Path(temp_dir) / "simulated_provider_calls.txt"
+        child_env["FINGUARDRAIL_MCP_DEMO_MARKER"] = str(marker)
+        parameters = StdioServerParameters(
+            command=sys.executable,
+            args=[script, "--server"],
+            env=child_env,
+        )
+
+        async with Client(parameters) as client:
+            tools = await client.list_tools()
+            payment_tool = next(
+                (
+                    tool for tool in tools.tools
+                    if tool.name == "send_simulated_payment"
+                ),
+                None,
+            )
+            if payment_tool is None:
+                raise RuntimeError("The protected MCP tool was not registered")
+
+            required_fields = {"recipient", "amount", "idempotency_key"}
+            exposed_fields = set(payment_tool.input_schema["properties"])
+            if not required_fields.issubset(exposed_fields):
+                raise RuntimeError("The MCP tool schema is missing required fields")
+
+            approved = await client.call_tool(
+                "send_simulated_payment",
+                {
+                    "recipient": "approved_vendor",
+                    "amount": 25,
+                    "idempotency_key": "demo-invoice-001",
+                },
+            )
+            blocked = await client.call_tool(
+                "send_simulated_payment",
+                {"recipient": "unlisted_vendor", "amount": 10},
+            )
+            duplicate = await client.call_tool(
+                "send_simulated_payment",
+                {
+                    "recipient": "approved_vendor",
+                    "amount": 25,
+                    "idempotency_key": "demo-invoice-001",
+                },
+            )
+
+        provider_calls = (
+            marker.read_text(encoding="utf-8").splitlines()
+            if marker.exists()
+            else []
+        )
+
+    print("FinGuardrail + MCP — simulated calls only")
+    print("Protected tool schema:", "PASS")
+    print("Allowed request:", "PASS" if not approved.is_error else "FAIL")
+    print(
+        "Unapproved recipient rejected:",
+        "PASS" if blocked.is_error else "FAIL",
+    )
+    print(
+        "Duplicate idempotency key rejected:",
+        "PASS" if duplicate.is_error else "FAIL",
+    )
+    print(
+        "Simulated provider called only once:",
+        "PASS" if provider_calls == ["called"] else "FAIL",
     )
 
-    async with Client(parameters) as client:
-        tools = await client.list_tools()
-        names = {tool.name for tool in tools.tools}
-        if "send_simulated_payment" not in names:
-            raise RuntimeError("The protected MCP tool was not registered")
-
-        approved = await client.call_tool(
-            "send_simulated_payment",
-            {
-                "recipient": "approved_vendor",
-                "amount": 25,
-                "idempotency_key": "demo-invoice-001",
-            },
-        )
-        blocked = await client.call_tool(
-            "send_simulated_payment",
-            {"recipient": "unlisted_vendor", "amount": 10},
-        )
-        duplicate = await client.call_tool(
-            "send_simulated_payment",
-            {
-                "recipient": "approved_vendor",
-                "amount": 25,
-                "idempotency_key": "demo-invoice-001",
-            },
-        )
-
-        print("FinGuardrail + MCP — simulated calls only")
-        print("Allowed request:", "PASS" if not approved.is_error else "FAIL")
-        print(
-            "Unapproved recipient rejected:",
-            "PASS" if blocked.is_error else "FAIL",
-        )
-        print(
-            "Duplicate idempotency key rejected:",
-            "PASS" if duplicate.is_error else "FAIL",
-        )
-
-        if approved.is_error or not blocked.is_error or not duplicate.is_error:
-            raise RuntimeError("The MCP policy demonstration did not pass")
+    if (
+        approved.is_error
+        or not blocked.is_error
+        or not duplicate.is_error
+        or provider_calls != ["called"]
+    ):
+        raise RuntimeError("The MCP policy demonstration did not pass")
 
 
 def main():
