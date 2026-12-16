@@ -633,6 +633,27 @@ def test_sqlite_audit_events_can_filter_by_reason_code(tmp_path):
 
 
 
+def test_sqlite_audit_events_can_filter_by_reservation_id(tmp_path):
+    path = str(tmp_path / "audit-reservation-filter.sqlite3")
+    guard = FinGuardrail(
+        make_policy(), store=SQLiteStore(path), namespace="reservation-filter"
+    )
+
+    @guard.protect
+    def pay(recipient, amount):
+        return True
+
+    pay("vendor", Decimal("5"))
+    pay("vendor", Decimal("7"))
+    events = guard.list_events(event_type="reservation.status_changed")
+    reservation_id = events[0]["reservation_id"]
+
+    matching = guard.list_events(reservation_id=reservation_id)
+    assert matching
+    assert {event["reservation_id"] for event in matching} == {reservation_id}
+    assert guard.list_events(reservation_id=99999) == []
+
+
 def test_sqlite_reservation_rolls_back_when_audit_insert_fails(tmp_path):
     import sqlite3
 

@@ -48,6 +48,28 @@ def test_cli_filters_events_by_reason_code(tmp_path, capsys):
     assert records[0]["reason_code"] == "daily_budget_exceeded"
 
 
+def test_cli_filters_events_by_reservation_id(tmp_path, capsys):
+    path = tmp_path / "ledger.sqlite3"
+    store = _make_db(path)
+    reservation_id = store.list_reservations("payments")[0]["id"]
+    store.record_event(
+        "payments", "reservation.status_changed", "committed",
+        "wrapped_call_returned", reservation_id,
+    )
+    store.record_event(
+        "payments", "reservation.status_changed", "committed",
+        "wrapped_call_returned", reservation_id + 100,
+    )
+
+    assert main([
+        "events", "--db", str(path), "--namespace", "payments",
+        "--reservation-id", str(reservation_id),
+    ]) == 0
+    records = json.loads(capsys.readouterr().out)
+    assert records
+    assert {record["reservation_id"] for record in records} == {reservation_id}
+
+
 def test_cli_reconciles_only_pending_or_uncertain_records(tmp_path, capsys):
     path = tmp_path / "ledger.sqlite3"
     store = _make_db(path)
