@@ -38,7 +38,7 @@ FinGuardrail remains a local-first Python policy-enforcement library for financi
 - No live payments, brokerage connections, or trading execution.
 - No claim that FinGuardrail is a sandbox, complete security boundary, or payment processor.
 - No multi-currency conversion or exchange-rate logic.
-- No server requirement; the package remains local-first.
+- No separately hosted FinGuardrail service; an MCP host process is used only when a developer chooses the MCP integration.
 - No rename of the GitHub repository, PyPI distribution, or Python import.
 - No release/version bump until tests and packaging checks pass.
 
