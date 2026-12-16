@@ -229,18 +229,25 @@ class FinGuardrail:
         return getattr(exc, "code", "security_policy_rejected")
 
     def list_events(self, event_type=None, outcome=None, limit=100,
-                    reason_code=None):
-        """List newest namespace events with optional filters (maximum 1000)."""
+                    reason_code=None, reservation_id=None):
+        """List newest events with optional filters (maximum 1000)."""
         if (
             not isinstance(limit, int)
             or isinstance(limit, bool)
             or not 1 <= limit <= 1000
         ):
             raise ValueError("limit must be an integer between 1 and 1000")
+        if reservation_id is not None and (
+            not isinstance(reservation_id, int)
+            or isinstance(reservation_id, bool)
+            or reservation_id <= 0
+        ):
+            raise ValueError("reservation_id must be a positive integer or None")
         if self.store is not None:
             return self.store.list_events(
                 self.namespace, event_type=event_type, outcome=outcome,
-                reason_code=reason_code, limit=limit
+                reason_code=reason_code, reservation_id=reservation_id,
+                limit=limit
             )
         with self._lock:
             events = list(reversed(self._memory_events))
@@ -250,6 +257,11 @@ class FinGuardrail:
                 events = [item for item in events if item["outcome"] == outcome]
             if reason_code is not None:
                 events = [item for item in events if item["reason_code"] == reason_code]
+            if reservation_id is not None:
+                events = [
+                    item for item in events
+                    if item["reservation_id"] == reservation_id
+                ]
             return [dict(item) for item in events[:limit]]
 
     def _reserve(self, recipient: str, amount,
