@@ -12,7 +12,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/alekseynaumenko835-cell/fin-guardrail?style=social)](https://github.com/alekseynaumenko835-cell/fin-guardrail/stargazers)
 
-[Documentation](#quickstart) · [Runnable demo](examples/simulated_payment.py) · [0.5.0 release plan](RELEASE_PLAN_0.5.0.md) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md)
+[Documentation](#quickstart) · [Runnable demo](examples/simulated_payment.py) · [Demo video guide](DEMO.md) · [0.5.0 release plan](RELEASE_PLAN_0.5.0.md) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md)
 
 </div>
 
