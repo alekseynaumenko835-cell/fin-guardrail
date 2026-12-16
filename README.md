@@ -120,6 +120,13 @@ python examples/simulated_payment.py
 
 The demo uses a temporary SQLite database, so it can be run repeatedly without leaving state behind.
 
+**What to look for:**
+- The approved $25.00 request reaches the simulated provider, with its idempotency key available inside the protected function.
+- Four policy violations are rejected before the simulated provider function runs.
+- The final summary shows one provider call, $25.00 in daily spend, reservation states, and recent audit events.
+
+This is a small, runnable illustration of the policy boundary—not a payment integration, benchmark, or production-readiness test.
+
 ## Migration from 0.4.0
 
 Version 0.5.0 intentionally renames the public Python API and command-line executable. The PyPI distribution remains `fin-guardrail`, so the install command does not change.
