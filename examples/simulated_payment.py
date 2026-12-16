@@ -18,7 +18,10 @@ from finguardrail import (
 
 
 def main():
-    print("FinGuardrail local demo — simulated payments only; no real provider or money.")
+    print(
+        "FinGuardrail local demo — simulated payments only; "
+        "no real provider or money."
+    )
     provider_calls = []
 
     def simulated_provider_payment(recipient, amount):
