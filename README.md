@@ -147,6 +147,7 @@ After installing FinGuardrail, use the `fin-guardrail` command to inspect a loca
 ```bash
 fin-guardrail reservations --db ./var/finguardrail.sqlite3 --namespace payments --status uncertain
 fin-guardrail events --db ./var/finguardrail.sqlite3 --namespace payments --reason-code daily_budget_exceeded
+fin-guardrail events --db ./var/finguardrail.sqlite3 --namespace payments --reservation-id 42
 fin-guardrail doctor --db ./var/finguardrail.sqlite3
 fin-guardrail reconcile --db ./var/finguardrail.sqlite3 --namespace payments 42 --outcome succeeded
 ```
@@ -422,6 +423,7 @@ for event in guard.list_events(limit=100):
 # Filter blocked decisions by outcome or exact reason code.
 blocked = guard.list_events(event_type="decision.blocked", outcome="blocked")
 budget_blocks = guard.list_events(reason_code="daily_budget_exceeded")
+reservation_history = guard.list_events(reservation_id=42)
 ```
 
 Events include a timestamp, event type, outcome, a stable reason code where available, and an optional reservation ID. The journal records successful reservation creation, blocked policy decisions, and reservation status changes. It does not record raw recipient names, amounts, idempotency keys, function arguments, or provider responses.
